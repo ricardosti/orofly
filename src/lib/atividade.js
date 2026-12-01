@@ -45,6 +45,8 @@ export const ACOES = {
   consolidado_aberto:{ label: 'abriu o consolidado da fazenda', icon: '📊', area: 'Painel' },
   fazenda_salva:     { label: 'cadastrou ou editou uma fazenda', icon: '🌾', area: 'Painel' },
   relatorio_editado: { label: 'corrigiu um relatório',     icon: '✏️', area: 'Painel' },
+  relatorio_liberado_correcao: { label: 'devolveu um relatório pro piloto corrigir', icon: '🔓', area: 'Painel' },
+  relatorio_correcao_encerrada: { label: 'encerrou a correção de um relatório', icon: '🔒', area: 'Painel' },
 }
 
 export function descreverAcao(slug) {

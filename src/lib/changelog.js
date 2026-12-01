@@ -12,6 +12,18 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.2',
+    data: '2026-12-01',
+    itens: [
+      { tipo: 'novo', titulo: 'Somar os dias no Formulário Nardini', ir: 'relatorios',
+        texto: 'Talhão feito em mais de um dia: o Formulário Nardini passou a perguntar, como o PDF Cliente e o Word, se é só aquele dia ou a soma. E agora acha também os voos que não foram ligados pelo "Continuar hoje" (mesma fazenda, talhão em comum, até 7 dias): você marca quais entram e as áreas somam talhão a talhão, do início do primeiro voo ao fim do último. Pedido do Rodolfo.' },
+      { tipo: 'novo', titulo: 'Editar talhão por talhão', ir: 'relatorios',
+        texto: 'No Editar do relatório entrou a tabela de talhões: para cada um, o feito, a bordadura, a área não aplicada com o motivo e se foi concluído, com a área aplicada já calculada. Dá pra adicionar e tirar talhão. A Área FEITA e a Bordadura do relatório passam a ser a soma da tabela, e o status ganhou a opção Finalizado Parcial. Pedido do Rodolfo.' },
+      { tipo: 'novo', titulo: 'Devolver o relatório pro piloto corrigir', ir: 'relatorios',
+        texto: 'No ⋯ do relatório (no celular, no card aberto): "Liberar para o piloto corrigir". O voo aparece em "Voos abertos" no app do piloto, que confere os passos, corrige e finaliza de novo — a data e o horário do voo continuam os mesmos. Na lista aparece "com o piloto" até ele fechar o voo. Precisa do app 13.2. Pedido do Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.1',
     data: '2026-11-16',
     itens: [

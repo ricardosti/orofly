@@ -63,6 +63,7 @@ import DocumentosFazenda from '../components/DocumentosFazenda'
 import { CATEGORIAS_DOC, categoriaDoc, palpiteCategoria, caminhoDocumento, tamanhoLegivel } from '../lib/documentosFazenda'
 import ApontamentoDiario from '../components/ApontamentoDiario'
 import ApontamentoPersonalizado from '../components/ApontamentoPersonalizado'
+import { juntarDias, candidatosParaSomar, linhasTalhoes, aplicarLinhasTalhoes, aplicadaDaLinha, areaAplicadaDoRel, MOTIVOS_NAO_APLICADA } from '../lib/edicaoRelatorio'
 
 // URL absoluta: dentro do app nativo (Capacitor) a origem é https://localhost,
 // que não tem as funções serverless — sempre chama o site publicado de verdade.
@@ -90,42 +91,7 @@ const ITENS_PREENCHIMENTO = [
   ['foto_f', 'foto do fim'], ['mapa', 'mapa'], ['clima_voo', 'clima durante o voo'], ['encerrado', 'encerrado'],
 ]
 const PESOS_PREENCH_PADRAO = Object.fromEntries(ITENS_PREENCHIMENTO.map(([id]) => [id, 10]))
-// Talhão feito em mais de um dia (v12.8: cada dia é um relatório, ligado ao anterior pelo
-// `continuacao_de`). Pro "talhão completo" os dias viram um relatório só: áreas somadas, do
-// início do primeiro ao fim do último, clima de início do primeiro e de fim do último.
-function juntarDias(dias) {
-  const ord = [...dias].sort((a, b) => new Date(a.dt_inicio || a.created_at) - new Date(b.dt_inicio || b.created_at))
-  const pri = ord[0], ult = ord[ord.length - 1]
-  const num = v => parseFloat(v) || 0
-  const percorrido = r => num(r.area_feita) > 0 ? num(r.area_feita) : num(r.area_ha)
-  const somaDet = (campo, chave) => {
-    const tot = {}
-    ord.forEach(r => (r[campo] || []).forEach(d => { if (d?.talhao) tot[d.talhao] = +((tot[d.talhao] || 0) + num(d[chave])).toFixed(2) }))
-    const linhas = Object.entries(tot).map(([talhao, v]) => ({ talhao, [chave]: v }))
-    return linhas.length ? linhas : null
-  }
-  const area = +ord.reduce((a, r) => a + percorrido(r), 0).toFixed(2)
-  const bord = +ord.reduce((a, r) => a + num(r.bordadura), 0).toFixed(2)
-  const fim = Object.fromEntries(Object.keys(ult).filter(k => k.endsWith('_f')).map(k => [k, ult[k]]))
-  const ini = Object.fromEntries(Object.keys(pri).filter(k => k.endsWith('_i')).map(k => [k, pri[k]]))
-  const fotos = r => Array.isArray(r.obs_fotos_urls) ? r.obs_fotos_urls : []
-  return {
-    ...ult, ...ini, ...fim,
-    dt_inicio: pri.dt_inicio, dt_fim: ult.dt_fim,
-    area_ha: String(area), area_feita: area, area_total_aplicada: null, area_deduzida: area,
-    bordadura: bord || null,
-    area_feita_detalhe: somaDet('area_feita_detalhe', 'area_feita'),
-    bordadura_detalhe: somaDet('bordadura_detalhe', 'bordadura'),
-    nao_aplicada_detalhe: ord.flatMap(r => r.nao_aplicada_detalhe || []),
-    localizacao: [...new Set(ord.flatMap(r => (r.localizacao || '').split(',').map(x => x.trim()).filter(Boolean)))].join(', '),
-    piloto_nome: [...new Set(ord.map(r => r.piloto_nome).filter(Boolean))].join(' / '),
-    pausas: ord.flatMap(r => r.pausas || []),
-    obs1: ord.map(r => r.obs1).filter(Boolean).join(' · '),
-    obs_fotos_urls: [fotos(ult)[0] || fotos(pri)[0] || null, fotos(pri)[1] || null, fotos(ult)[2] || null],
-    compartilhado: false,
-    status: ult.status,
-  }
-}
+// juntarDias (talhão feito em mais de um dia → um relatório só) mora em lib/edicaoRelatorio.
 const STATUS_LABEL = { rascunho:'Rascunho', em_operacao:'Em operação', pausado:'Pausado', pausado_dia:'Finalizado Parcial', finalizado:'Finalizado', sos:'🆘 SOS', sos_resolvido:'✅ SOS Resolvido' }
 // Funções (em vez de objeto fixo) porque as cores dependem do tema atual (claro/escuro).
 // Pílulas sóbrias: fundo suave + texto na mesma família de cor (sem preenchimento sólido).
@@ -471,7 +437,7 @@ export default function AdminPanel({ onSwitchMode }) {
   const [editObsFotoFiles, setEditObsFotoFiles] = useState([null,null,null])
   const [confirmDelete, setConfirmDelete] = useState(null)
   // Relatório de um talhão feito em mais de um dia: o PDF pergunta se é só o dia ou o talhão.
-  const [escolhaDias, setEscolhaDias] = useState(null) // { rel, tipo, dias }
+  const [escolhaDias, setEscolhaDias] = useState(null) // { rel, tipo, itens: [{ rel, ligado, comum }], marcados: Set de ids }
   const [confirmDeleteDespesa, setConfirmDeleteDespesa] = useState(null)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null)
@@ -1363,7 +1329,9 @@ export default function AdminPanel({ onSwitchMode }) {
         obsUrls[i] = path
       }
     }
-    const { id, created_at, updated_at, ...campos } = editModal
+    // _linhas/_linhasMexidas são do editor de talhões (não vão pro banco): o que ele mudou já
+    // está nos campos (localizacao, area_feita, bordadura e os detalhes por talhão).
+    const { id, created_at, updated_at, _linhas, _linhasMexidas, ...campos } = editModal
     // Linha de produto adicionada e deixada em branco não vai pro banco — senão o PDF
     // imprime uma linha vazia na tabela de produtos.
     if (Array.isArray(campos.produtos)) {
@@ -1386,6 +1354,26 @@ export default function AdminPanel({ onSwitchMode }) {
     registrar('relatorio_editado', [campos.fazenda, campos.localizacao].filter(Boolean).join(' · '),
       { cliente: campos.cliente, meta: { relatorio_id: id } })
     showToast('✅ Salvo!'); resetEdit(); fetchAll(); setSaving(false)
+  }
+
+  // Devolve o relatório pro piloto corrigir no app (Rodolfo, 01/12/2026: "os meninos não estão
+  // conseguindo editar depois de finalizado"). O voo aparece em "Voos abertos" no app dele, ele
+  // ajusta e fecha de novo; o banco encerra a liberação sozinho e mantém o fim original
+  // (trigger relatorio_fecha_correcao). Precisa do app 13.2 ou mais novo.
+  async function alternarCorrecao(rel) {
+    const liberar = !rel.correcao_liberada
+    if (liberar && !['finalizado','pausado_dia'].includes(rel.status)) {
+      showToast('Este voo ainda está aberto no app do piloto — não precisa liberar', 'error'); return
+    }
+    const patch = liberar
+      ? { correcao_liberada: true, correcao_liberada_em: new Date().toISOString(), correcao_liberada_por: profile?.nome || profile?.email || 'admin' }
+      : { correcao_liberada: false }
+    const { error } = await supabase.from('relatorios').update(patch).eq('id', rel.id)
+    if (error) { showToast('Erro: ' + error.message, 'error'); return }
+    registrar(liberar ? 'relatorio_liberado_correcao' : 'relatorio_correcao_encerrada', [rel.fazenda, rel.localizacao].filter(Boolean).join(' · '),
+      { cliente: rel.cliente, meta: { relatorio_id: rel.id, piloto: rel.piloto_nome } })
+    showToast(liberar ? `🔓 Liberado: aparece em "Voos abertos" no app de ${rel.piloto_nome || 'piloto'}` : '🔒 Correção encerrada')
+    fetchAll()
   }
 
   async function deletarRelatorio(id) {
@@ -2097,15 +2085,32 @@ export default function AdminPanel({ onSwitchMode }) {
     } catch (e) { showToast('Erro: ' + e.message, 'error') }
   }
 
-  async function gerarPDF(rel, localFotoMapa, localObsFotos, tipo='cliente', escopo=null) {
-    const dias = (tipo==='cliente' || tipo==='word') ? diasDoRel(rel) : [rel]
-    if (dias.length > 1 && !escopo) { setEscolhaDias({ rel, tipo, dias }); return }
+  // `idsSomar`: os relatórios marcados na janela "Somar dias" (escopo 'talhao'). Sem eles, os
+  // dias ligados pelo "Continuar hoje".
+  async function gerarPDF(rel, localFotoMapa, localObsFotos, tipo='cliente', escopo=null, idsSomar=null) {
+    const podeSomar = tipo==='cliente' || tipo==='word' || tipo==='nardini'
+    const dias = podeSomar ? diasDoRel(rel) : [rel]
+    // Somar dias (Rodolfo, 01/12/2026): além dos dias ligados, entram os voos da mesma fazenda
+    // com talhão em comum até 7 dias — o piloto que abre um voo novo no dia seguinte pro resto
+    // do talhão (Sítio São Francisco, 29 e 30/11) também precisa sair num formulário só.
+    if (podeSomar && !escopo) {
+      const naCadeia = new Set(dias.map(d => d.id))
+      const outros = candidatosParaSomar(rel, relatorios).filter(c => !naCadeia.has(c.rel.id))
+      if (dias.length > 1 || outros.some(c => c.comum)) {
+        const itens = [...dias.map(d => ({ rel: d, ligado: true })), ...outros.map(c => ({ rel: c.rel, ligado: false, comum: c.comum }))]
+          .sort((a, b) => new Date(a.rel.dt_inicio || a.rel.created_at) - new Date(b.rel.dt_inicio || b.rel.created_at))
+        const marcados = new Set([...naCadeia, ...outros.filter(c => c.comum).map(c => c.rel.id)])
+        setEscolhaDias({ rel, tipo, itens, marcados })
+        return
+      }
+    }
     const rotuloTipo = tipo==='word' ? 'Word' : tipo==='nardini' ? 'Formulário Nardini' : 'PDF Cliente'
     showToast('⏳ Gerando ' + rotuloTipo + '...')
     try {
       let relFinal
-      if (escopo === 'talhao' && dias.length > 1) {
-        const { data: todos, error } = await supabase.from('relatorios').select('*').in('id', dias.map(d => d.id))
+      const idsJuntar = escopo === 'talhao' ? (idsSomar || dias.map(d => d.id)) : []
+      if (idsJuntar.length > 1) {
+        const { data: todos, error } = await supabase.from('relatorios').select('*').in('id', idsJuntar)
         if (error) throw error
         relFinal = juntarDias(todos?.length ? todos : dias)
       } else {
@@ -2476,6 +2481,7 @@ export default function AdminPanel({ onSwitchMode }) {
                                   <span title={pr.faltam.length?'Falta: '+pr.faltam.join(', '):'Tudo preenchido'} style={{ background:c.bg, color:c.cor, fontSize:10, fontWeight:700, padding:'2px 7px', borderRadius:20, whiteSpace:'nowrap', cursor:'help' }}>{pr.pct}%</span>
                                 )})()}
                               <span style={{ background: statusBg(theme)[rel.status]||theme.bg, color: statusColor(theme)[rel.status]||theme.textMuted, fontSize:10, fontWeight:600, padding:'2px 8px', borderRadius:20 }}>{STATUS_LABEL[rel.status]||rel.status}</span>
+                              {rel.correcao_liberada && <span style={{ background:'#EFF6FF', color:'#1D4ED8', fontSize:10, fontWeight:700, padding:'2px 7px', borderRadius:20, whiteSpace:'nowrap' }}>🔓 com o piloto</span>}
                             </div>
                           </div>
                           <div style={{ fontSize:12, color:theme.textMuted }}>{rel.fazenda}{rel.produto?` · ${rel.produto}`:''} · {rel.piloto_nome}{rel.ordem_servico?` · OS ${rel.ordem_servico}`:''}</div>
@@ -2494,6 +2500,10 @@ export default function AdminPanel({ onSwitchMode }) {
                               <button style={sG.actBtn('#047857')} onClick={e => { e.stopPropagation(); abrirMonitoramentoDoVoo(rel) }}>🌡️ Clima</button>
                               <button style={sG.actBtn('#059669')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'cliente') }}>🟢 Cliente</button>
                               <button style={sG.actBtn('#1a5fa5')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'word') }}>📝 Word</button>
+                              {ehClienteNardini(rel.cliente) && <button style={sG.actBtn('#111111')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'nardini') }}>📄 Nardini</button>}
+                              {(rel.correcao_liberada || ['finalizado','pausado_dia'].includes(rel.status)) && (
+                                <button style={sG.actBtn('#1D4ED8')} onClick={e => { e.stopPropagation(); alternarCorrecao(rel) }}>{rel.correcao_liberada ? '🔒 Encerrar correção' : '🔓 Piloto corrigir'}</button>
+                              )}
                               {rel.gps_lat && <a style={{ ...sG.actBtn('#059669'), textDecoration:'none' }} href={`https://maps.google.com/?q=${rel.gps_lat},${rel.gps_lng}`} target="_blank" rel="noreferrer">🗺️</a>}
                               <button style={sG.actBtn(theme.dangerText)} onClick={e => { e.stopPropagation(); setConfirmDelete(rel) }}>🗑️</button>
                             </div>
@@ -2588,6 +2598,8 @@ export default function AdminPanel({ onSwitchMode }) {
                                 <td style={sG.td}>
                                   <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-start', gap:4 }}>
                                     <span style={{ background: statusBg(theme)[rel.status]||theme.bg, color: statusColor(theme)[rel.status]||theme.textMuted, fontSize:11, fontWeight:600, padding:'3px 9px', borderRadius:20, whiteSpace:'nowrap' }}>{STATUS_LABEL[rel.status]||rel.status}</span>
+                                    {rel.correcao_liberada && <span title={`Liberado pra correção${rel.correcao_liberada_por ? ' por ' + rel.correcao_liberada_por : ''}${rel.correcao_liberada_em ? ' em ' + new Date(rel.correcao_liberada_em).toLocaleString('pt-BR') : ''} — some quando o piloto fechar o voo de novo`}
+                                      style={{ background:'#EFF6FF', color:'#1D4ED8', fontSize:10, fontWeight:700, padding:'2px 7px', borderRadius:20, whiteSpace:'nowrap', cursor:'help' }}>🔓 com o piloto</span>}
                                     {(()=>{ const pr=preenchimentoDoRel(rel), c=corPreenchimento(pr.pct); return (
                                   <span title={pr.faltam.length?'Falta: '+pr.faltam.join(', '):'Tudo preenchido'} style={{ background:c.bg, color:c.cor, fontSize:10, fontWeight:700, padding:'2px 7px', borderRadius:20, whiteSpace:'nowrap', cursor:'help' }}>{pr.pct}%</span>
                                 )})()}
@@ -2610,6 +2622,8 @@ export default function AdminPanel({ onSwitchMode }) {
                                           ...(ehClienteNardini(rel.cliente) ? [['Formulário Nardini', () => gerarPDF(rel,null,null,'nardini')]] : []),
                                           ['Word / Google Docs', () => gerarPDF(rel,null,null,'word')],
                                           ...(rel.gps_lat ? [['Abrir no Maps', () => window.open(`https://maps.google.com/?q=${rel.gps_lat},${rel.gps_lng}`,'_blank')]] : []),
+                                          ...(rel.correcao_liberada ? [['🔒 Encerrar correção do piloto', () => alternarCorrecao(rel)]]
+                                            : ['finalizado','pausado_dia'].includes(rel.status) ? [['🔓 Liberar para o piloto corrigir', () => alternarCorrecao(rel)]] : []),
                                         ].map(([lbl,fn]) => (
                                           <button key={lbl} style={{ width:'100%', display:'block', textAlign:'left', background:'none', border:'none', color:'#0F172A', fontSize:12.5, padding:'9px 12px', cursor:'pointer' }}
                                             onClick={() => { setAcaoMenuAbertoId(null); fn() }}>{lbl}</button>
@@ -8874,26 +8888,96 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
             <div style={{ padding:'16px 20px', overflowY:'auto', flex:1 }}>
               <SecTitle>IDENTIFICAÇÃO</SecTitle>
               <div style={{ display:'grid', gridTemplateColumns: isMobile?'1fr 1fr':'repeat(3,1fr)', gap:10, marginBottom:14 }}>
-                {[['Cliente','cliente'],['Fazenda','fazenda'],['Talhão','localizacao'],['Área do escopo (ha)','area_ha'],['Área FEITA (ha)','area_feita'],['Bordadura (ha)','bordadura'],['Piloto','piloto_nome'],['Drone','drone'],['OS da fazenda','os_cliente']].map(([l,k]) => (
-                  <div key={k}><div style={sG.label}>{l.toUpperCase()}</div><input style={sG.input} value={editModal[k]??''} onChange={e => setEditModal(m => ({ ...m, [k]: e.target.value }))} /></div>
-                ))}
+                {/* Talhão, Área FEITA e Bordadura: com talhão no relatório, quem manda é a tabela
+                    TALHÕES abaixo (os totais saem dela). Digitar o total à mão aqui desandava do
+                    detalhe — Sítio São Francisco, 29/11: "Área FEITA" 17,22 com 13,16 nos talhões. */}
+                {[['Cliente','cliente'],['Fazenda','fazenda'],['Área do escopo (ha)','area_ha'],['Área FEITA (ha)','area_feita'],['Bordadura (ha)','bordadura'],['Piloto','piloto_nome'],['Drone','drone'],['OS da fazenda','os_cliente']].map(([l,k]) => {
+                  const daTabela = (k==='area_feita' || k==='bordadura') && String(editModal.localizacao||'').trim() !== ''
+                  return (
+                    <div key={k}><div style={sG.label}>{l.toUpperCase()}{daTabela ? ' · soma dos talhões' : ''}</div>
+                      <input style={{ ...sG.input, ...(daTabela ? { background:theme.bg, color:theme.textMuted } : {}) }} readOnly={daTabela} title={daTabela ? 'Sai da tabela de talhões, logo abaixo' : undefined}
+                        value={editModal[k]??''} onChange={e => setEditModal(m => ({ ...m, [k]: e.target.value }))} /></div>
+                  )
+                })}
                 <div>
                   <div style={sG.label}>STATUS</div>
                   <select style={sG.input} value={editModal.status||''} onChange={e => setEditModal(m => ({ ...m, status: e.target.value }))}>
                     <option value="rascunho">Rascunho</option><option value="em_operacao">Em operação</option>
-                    <option value="pausado">Pausado</option><option value="finalizado">Finalizado</option>
+                    <option value="pausado">Pausado</option><option value="pausado_dia">Finalizado Parcial</option><option value="finalizado">Finalizado</option>
                   </select>
                 </div>
               </div>
-              {/* É a ÁREA FEITA que manda no relatório: dose × área, total de produto e o
-                  consolidado do período saem dela. Quando fica vazia (registro antigo), o
-                  cálculo cai pra área do escopo e um talhão dividido entre dois pilotos conta
-                  em dobro. Preencher aqui é o que conserta a divisão por piloto. */}
-              <div style={{ fontSize:11.5, color:theme.textMuted, marginTop:-6, marginBottom:14, lineHeight:1.5 }}>
-                <b>Área FEITA</b> é o que esse voo aplicou de fato — é ela que o relatório usa.
-                Se estiver vazia, o sistema assume a área do escopo inteira, e um talhão dividido
-                entre dois pilotos aparece contado em dobro no consolidado.
-              </div>
+              {/* TALHÕES — o editor talhão por talhão (Rodolfo, 01/12/2026: "às vezes eu preciso
+                  alterar talhão por talhão"). Mexendo aqui, o talhão, o detalhe por talhão e os
+                  totais do relatório são regravados no formato do app (lib/edicaoRelatorio). */}
+              {(() => {
+                const normTxt = s => (s||'').trim().toLowerCase().replace(/\s+/g,' ')
+                const fzEd = invFazendas.find(f => normTxt(f.cliente)===normTxt(editModal.cliente) && normTxt(f.nome)===normTxt(editModal.fazenda))
+                const catalogo = fzEd ? invTalhoes.filter(t => t.fazenda_id===fzEd.id) : []
+                const cadastro = Object.fromEntries(catalogo.map(t => [t.nome, parseFloat(t.area_ha)||0]))
+                const linhas = editModal._linhas || linhasTalhoes(editModal, { cadastro })
+                const mudar = novas => setEditModal(m => ({ ...m, _linhas: novas, _linhasMexidas: true, ...aplicarLinhasTalhoes(novas) }))
+                const setLinha = (i, patch) => mudar(linhas.map((l, j) => j === i ? { ...l, ...patch } : l))
+                const setNa = (i, k, patch) => setLinha(i, { naoAplicada: linhas[i].naoAplicada.map((x, j) => j === k ? { ...x, ...patch } : x) })
+                const fora = catalogo.filter(t => !linhas.some(l => l.nome === t.nome))
+                const num = v => parseFloat(String(v ?? '').replace(',', '.')) || 0
+                const tot = linhas.reduce((a, l) => ({ feito: a.feito + num(l.feito), bord: a.bord + num(l.bordadura),
+                  na: a.na + l.naoAplicada.reduce((s, x) => s + num(x.area), 0), apl: a.apl + aplicadaDaLinha(l) }), { feito:0, bord:0, na:0, apl:0 })
+                const mini = { ...sG.input, padding:'6px 8px', fontSize:12.5 }
+                const rotMini = { fontSize:9.5, fontWeight:700, color:theme.textMuted, letterSpacing:.4, marginBottom:3 }
+                return (
+                  <>
+                    <SecTitle>TALHÕES</SecTitle>
+                    <div style={{ fontSize:11.5, color:theme.textMuted, marginBottom:8, lineHeight:1.5 }}>
+                      <b>Feito</b> é o que o voo percorreu no talhão, com a bordadura e a área não aplicada dentro. <b>Aplicada</b> = feito − bordadura − não aplicada: é o que sai no Formulário Nardini, no WhatsApp e no apontamento.
+                      {fzEd ? '' : ' (Fazenda sem cadastro: dá pra digitar o nome do talhão.)'}
+                    </div>
+                    {linhas.map((l, i) => (
+                      <div key={l.nome + i} style={{ border:`1px solid ${theme.cardBorder2}`, borderRadius:10, padding:'8px 10px', marginBottom:6, display:'flex', flexWrap:'wrap', gap:8, alignItems:'flex-end' }}>
+                        <div style={{ minWidth:64 }}><div style={rotMini}>TALHÃO</div><div style={{ fontWeight:800, fontSize:14, color:theme.text, padding:'5px 0' }}>{l.nome}</div></div>
+                        <div style={{ width:92 }}><div style={rotMini}>FEITO (HA)</div><input style={mini} inputMode="decimal" value={l.feito} onChange={e => setLinha(i, { feito: e.target.value })} /></div>
+                        <div style={{ width:92 }}><div style={rotMini}>BORDADURA</div><input style={mini} inputMode="decimal" value={l.bordadura} onChange={e => setLinha(i, { bordadura: e.target.value })} /></div>
+                        <div style={{ flex:'1 1 220px' }}>
+                          <div style={rotMini}>NÃO APLICADA (HA · MOTIVO)</div>
+                          {l.naoAplicada.map((x, k) => (
+                            <div key={k} style={{ display:'flex', gap:4, marginBottom:4 }}>
+                              <input style={{ ...mini, width:70 }} inputMode="decimal" value={x.area} onChange={e => setNa(i, k, { area: e.target.value })} />
+                              <select style={{ ...mini, flex:1, minWidth:0 }} value={x.motivo} onChange={e => setNa(i, k, { motivo: e.target.value })}>
+                                {(MOTIVOS_NAO_APLICADA.includes(x.motivo) ? MOTIVOS_NAO_APLICADA : [x.motivo, ...MOTIVOS_NAO_APLICADA]).map(m => <option key={m} value={m}>{m}</option>)}
+                              </select>
+                              <button type="button" title="Tirar" style={{ ...mini, width:30, padding:0, cursor:'pointer', color:theme.dangerText }} onClick={() => setLinha(i, { naoAplicada: l.naoAplicada.filter((_, j) => j !== k) })}>✕</button>
+                            </div>
+                          ))}
+                          <button type="button" style={{ background:'none', border:'none', color:'#2f6fed', fontSize:11.5, fontWeight:700, cursor:'pointer', padding:'2px 0' }}
+                            onClick={() => setLinha(i, { naoAplicada: [...l.naoAplicada, { area:'', motivo:'Obstáculo / Fiação' }] })}>＋ área não aplicada</button>
+                        </div>
+                        <div style={{ minWidth:78 }}><div style={rotMini}>APLICADA</div><div style={{ fontWeight:800, color:'#059669', fontSize:13.5, padding:'5px 0' }}>{fmtHa(aplicadaDaLinha(l))} ha</div></div>
+                        <label style={{ display:'flex', alignItems:'center', gap:5, fontSize:12, color:theme.text, padding:'6px 0', cursor:'pointer' }}>
+                          <input type="checkbox" checked={!!l.fechado} onChange={e => setLinha(i, { fechado: e.target.checked })} style={{ accentColor:'#059669' }} /> Concluído
+                        </label>
+                        <button type="button" title={`Tirar o talhão ${l.nome} deste relatório`} style={{ background:'none', border:'none', color:theme.dangerText, fontSize:15, cursor:'pointer', padding:'6px 4px' }}
+                          onClick={() => mudar(linhas.filter((_, j) => j !== i))}>🗑️</button>
+                      </div>
+                    ))}
+                    <div style={{ display:'flex', gap:8, flexWrap:'wrap', alignItems:'center', margin:'4px 0 6px' }}>
+                      <select style={{ ...mini, width:'auto' }} value="" onChange={e => { const n = e.target.value; if (n) mudar([...linhas, { nome:n, feito:'', bordadura:'', naoAplicada:[], fechado: editModal.status === 'finalizado' }]) }}>
+                        <option value="">＋ Adicionar talhão{fora.length ? '' : ' (todos já estão)'}</option>
+                        {fora.map(t => <option key={t.id || t.nome} value={t.nome}>{t.nome}{t.area_ha ? ` · ${fmtHa(t.area_ha)} ha` : ''}</option>)}
+                      </select>
+                      <input style={{ ...mini, width:150 }} placeholder="ou digite o nome" onKeyDown={e => {
+                        const n = e.currentTarget.value.trim()
+                        if (e.key === 'Enter' && n && !linhas.some(l => l.nome === n)) { mudar([...linhas, { nome:n, feito:'', bordadura:'', naoAplicada:[], fechado: editModal.status === 'finalizado' }]); e.currentTarget.value = '' }
+                      }} />
+                    </div>
+                    {linhas.length > 0 && (
+                      <div style={{ fontSize:12, color:theme.text, marginBottom:14, lineHeight:1.6 }}>
+                        Total: feito <b>{fmtHa(tot.feito)}</b> · bordadura <b>{fmtHa(tot.bord)}</b> · não aplicada <b>{fmtHa(tot.na)}</b> · aplicada <b style={{ color:'#059669' }}>{fmtHa(tot.apl)} ha</b>
+                        {editModal._linhasMexidas && <span style={{ color:'#B45309', fontWeight:700 }}> · alterado — salve pra gravar</span>}
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
               <SecTitle>DATA E HORA</SecTitle>
               <div style={{ display:'grid', gridTemplateColumns: isMobile?'1fr':'1fr 1fr', gap:10, marginBottom:8 }}>
                 {[['Início do voo','dt_inicio'],['Fim do voo','dt_fim']].map(([l,k]) => (
@@ -9212,25 +9296,54 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
         </div>
       )}
 
-      {escolhaDias && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }} onClick={() => setEscolhaDias(null)}>
-          <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:420, padding:24 }} onClick={e => e.stopPropagation()}>
-            <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:8 }}>📅 Talhão feito em {escolhaDias.dias.length} dias</div>
-            <div style={{ fontSize:12.5, color:theme.textMuted, marginBottom:14, lineHeight:1.5 }}>
-              {escolhaDias.dias.map(d => `${new Date(d.dt_inicio || d.created_at).toLocaleDateString('pt-BR')}: ${fmtHa(areaLiquida(d))} ha`).join(' · ')}
-            </div>
-            <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-              <button style={{ ...sG.btn, background:'#059669' }} onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'dia') }}>
-                Só este dia ({new Date(escolhaDias.rel.dt_inicio || escolhaDias.rel.created_at).toLocaleDateString('pt-BR')}, {fmtHa(areaLiquida(escolhaDias.rel))} ha)
-              </button>
-              <button style={{ ...sG.btn, background:'#1E293B' }} onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'talhao') }}>
-                Talhão completo — os {escolhaDias.dias.length} dias somados ({fmtHa(escolhaDias.dias.reduce((a, d) => a + areaLiquida(d), 0))} ha)
-              </button>
-              <button style={{ ...sG.btn, background:theme.bg, color:theme.textMuted }} onClick={() => setEscolhaDias(null)}>Cancelar</button>
+      {escolhaDias && (() => {
+        // Janela "Somar dias": os voos do mesmo talhão (ligados pelo "Continuar hoje" ou da mesma
+        // fazenda com talhão em comum, até 7 dias). O atual sempre entra; os outros, marcando.
+        const { rel: atual, tipo, itens, marcados } = escolhaDias
+        const dataBr = r => new Date(r.dt_inicio || r.created_at).toLocaleDateString('pt-BR')
+        const sel = itens.filter(i => i.rel.id === atual.id || marcados.has(i.rel.id))
+        const totalSel = sel.reduce((a, i) => a + areaAplicadaDoRel(i.rel), 0)
+        const alternar = id => setEscolhaDias(e => { const m = new Set(e.marcados); if (m.has(id)) m.delete(id); else m.add(id); return { ...e, marcados: m } })
+        const nomeTipo = tipo === 'nardini' ? 'Formulário Nardini' : tipo === 'word' ? 'Word' : 'PDF Cliente'
+        return (
+          <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }} onClick={() => setEscolhaDias(null)}>
+            <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:480, padding:24, maxHeight:'90vh', overflowY:'auto' }} onClick={e => e.stopPropagation()}>
+              <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:6 }}>📅 Somar dias no mesmo {nomeTipo}?</div>
+              <div style={{ fontSize:12.5, color:theme.textMuted, marginBottom:12, lineHeight:1.5 }}>
+                Este talhão tem outros voos. Marque os que entram: as áreas somam talhão a talhão, do início do primeiro ao fim do último.
+              </div>
+              <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:14 }}>
+                {itens.map(i => {
+                  const ehAtual = i.rel.id === atual.id
+                  const marcado = ehAtual || marcados.has(i.rel.id)
+                  return (
+                    <label key={i.rel.id} style={{ display:'flex', gap:10, alignItems:'flex-start', padding:'9px 10px', borderRadius:10, border:`1px solid ${marcado ? '#059669' : theme.cardBorder2}`, background: marcado ? 'rgba(5,150,105,0.06)' : theme.card, cursor: ehAtual ? 'default' : 'pointer' }}>
+                      <input type="checkbox" checked={marcado} disabled={ehAtual} onChange={() => alternar(i.rel.id)} style={{ marginTop:3, accentColor:'#059669' }} />
+                      <div style={{ flex:1, minWidth:0, fontSize:12.5, color:theme.text, lineHeight:1.45 }}>
+                        <div style={{ fontWeight:700 }}>{dataBr(i.rel)} · {fmtHa(areaAplicadaDoRel(i.rel))} ha{ehAtual ? ' · este relatório' : ''}</div>
+                        <div style={{ color:theme.textMuted, fontSize:11.5 }}>
+                          {i.rel.piloto_nome || '—'} · talhões {i.rel.localizacao || '—'} · {STATUS_LABEL[i.rel.status] || i.rel.status}
+                          {!ehAtual && (i.ligado ? ' · ligado pelo "Continuar hoje"' : i.comum ? ' · talhão em comum' : '')}
+                        </div>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                <button style={{ ...sG.btn, background:'#1E293B', opacity: sel.length > 1 ? 1 : .5 }} disabled={sel.length < 2}
+                  onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'talhao', sel.map(i => i.rel.id)) }}>
+                  Somar os {sel.length} marcados ({fmtHa(totalSel)} ha)
+                </button>
+                <button style={{ ...sG.btn, background:'#059669' }} onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'dia') }}>
+                  Só este dia ({dataBr(atual)}, {fmtHa(areaAplicadaDoRel(atual))} ha)
+                </button>
+                <button style={{ ...sG.btn, background:theme.bg, color:theme.textMuted }} onClick={() => setEscolhaDias(null)}>Cancelar</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {confirmDelete && (
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>

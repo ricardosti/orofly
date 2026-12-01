@@ -812,6 +812,11 @@ export default function PilotApp({onSwitchMode}) {
   const [osOpcoes,setOsOpcoes] = useState([])
   const [loadingFlights,setLoadingFlights] = useState(false)
   const [flightsAbertos,setFlightsAbertos] = useState([])
+  // Voo já fechado que o gestor devolveu pra correção (relatorios.correcao_liberada, 01/12/2026).
+  // Abre como pausado (pra aparecer o Finalizar), sem cronômetro nem Retomar; o ref é o que o
+  // montarPayload lê na hora de fechar de novo.
+  const [modoCorrecao,setModoCorrecao] = useState(false)
+  const modoCorrecaoRef = useRef(false)
   const [continuarModalOpen,setContinuarModalOpen] = useState(false)
   const [continuarLoading,setContinuarLoading] = useState(false)
   const [confirmDialog,setConfirmDialog] = useState(null) // {message, onConfirm}
@@ -1667,6 +1672,8 @@ export default function PilotApp({onSwitchMode}) {
       continuacao_de: form.continuacao_de || null,
       monitoramento_clima: limparFicha(form.monitoramento_clima),
       nao_aplicada_detalhe: naoAplicadaDetalhe,
+      // Correção do gestor: fechando de novo (finalizado ou parcial), a liberação acaba.
+      ...(modoCorrecaoRef.current && ['finalizado','pausado_dia'].includes(statusSalvando) ? { correcao_liberada: false } : {}),
       // Status do estado atual do voo, salvo se a chamada mandar outro. O 💾 do Passo 5 salvava
       // sem status: se fosse o último envio antes de perder o sinal, a sincronização subia o voo
       // sem o "finalizado".
@@ -1732,6 +1739,7 @@ export default function PilotApp({onSwitchMode}) {
       // "Aguarde..." pra sempre. Se ela chegar depois, o upsert pelo id não duplica.
       const result = await comPrazo(supabase.from('relatorios').upsert(payload,{onConflict:'id'}).select().single(), 20000)
       if(result.error) throw result.error
+      if(modoCorrecaoRef.current && result.data && !result.data.correcao_liberada){ modoCorrecaoRef.current=false; setModoCorrecao(false) }
       if(!relId) setRelId(idAtual)
       if(result.data && !osAtual) setOsAtual(result.data.ordem_servico||null)
       setSaveStatus('saved');pendingPayload.current=null
@@ -2773,7 +2781,12 @@ export default function PilotApp({onSwitchMode}) {
       lastExtraData.current = {status:naFila.payload.status}; setPendingSync(true)
     }
     relIdRef.current = rel.id
-    setForm(initForm(rel)); setRelId(rel.id); setOsAtual(rel.ordem_servico||null)
+    // Liberado pelo gestor pra correção: o "início ajustado" segura o fim gravado do voo
+    // (fimDoVoo) e desliga as leituras automáticas de clima — senão, aberto dias depois, o voo
+    // ganharia o fim de agora e leituras de clima de dias que não voou.
+    const corrigir = !!rel.correcao_liberada
+    modoCorrecaoRef.current = corrigir; setModoCorrecao(corrigir)
+    setForm(corrigir ? { ...initForm(rel), inicio_retroativo: true } : initForm(rel)); setRelId(rel.id); setOsAtual(rel.ordem_servico||null)
     // Bordadura salva > 0 só acontece quando o motivo escolhido foi "Bordadura" — reconstrói a
     // seleção pra o piloto reabrir o voo já vendo o motivo marcado, não em branco.
     const naoAplicDet = Array.isArray(rel.nao_aplicada_detalhe) ? rel.nao_aplicada_detalhe : []
@@ -2782,17 +2795,17 @@ export default function PilotApp({onSwitchMode}) {
       ...Object.fromEntries((rel.bordadura_detalhe||[]).filter(d=>parseFloat(d?.bordadura)>0).map(d=>[d.talhao,'Bordadura'])),
       ...Object.fromEntries(naoAplicDet.filter(d=>d?.talhao).map(d=>[d.talhao,d.motivo])),
     })
-    const st = rel.status==='finalizado'?'finished':rel.status==='em_operacao'?'running':rel.status==='pausado'?'paused':rel.status==='pausado_dia'?'paused_day':'idle'
+    const st = corrigir ? 'paused' : rel.status==='finalizado'?'finished':rel.status==='em_operacao'?'running':rel.status==='pausado'?'paused':rel.status==='pausado_dia'?'paused_day':'idle'
     setOpState(st)
     setObsFotos([null,null,null]); setObsFotoFiles([null,null,null])
     setFotoMapa(null); setFotoMapaFile(null)
     setStorageFotoMapa(rel.foto_mapa_url||null)
     setStorageObsFotos(rel.obs_fotos_urls||[null,null,null])
     registrar('voo_retomado', [rel.fazenda, rel.localizacao].filter(Boolean).join(' · '),
-      { cliente: rel.cliente, meta: { status: rel.status } })
+      { cliente: rel.cliente, meta: { status: rel.status, correcao: corrigir } })
     setView('form')
-    setWizardStep(4)
-    showToast(st==='paused_day'?'🌙 Voo retomado do dia anterior!':'✏️ Voo carregado')
+    setWizardStep(corrigir ? 1 : 4)
+    showToast(corrigir ? '✏️ Voo liberado pra correção: ajuste o que precisar e finalize de novo' : st==='paused_day'?'🌙 Voo retomado do dia anterior!':'✏️ Voo carregado')
   }
 
   // Retomar um Finalizado Parcial abre o voo do DIA: um relatório novo, ligado ao parcial pelo
@@ -2842,6 +2855,7 @@ export default function PilotApp({onSwitchMode}) {
       continuacao_de: anteriorId })
     marcarParcialContinuado(anteriorId)
     setOpState('idle');setRelId(null);setOsAtual(null);setSaveStatus(null);setPendingSync(false)
+    modoCorrecaoRef.current=false; setModoCorrecao(false)
     setMotivoNaoAplicada('');setMotivoNaoAplicadaPorTalhao({})
     setObsFotos([null,null,null]);setObsFotoFiles([null,null,null])
     setFotoMapa(null);setFotoMapaFile(null)
@@ -2869,7 +2883,7 @@ export default function PilotApp({onSwitchMode}) {
     const ABERTOS = ['em_operacao','pausado','pausado_dia']
     try {
       const {data,error} = await comPrazo(supabase.from('relatorios').select('*')
-        .eq('piloto_id',profile.id).in('status',ABERTOS).order('created_at',{ascending:false}), 15000)
+        .eq('piloto_id',profile.id).or(`status.in.(${ABERTOS.join(',')}),correcao_liberada.is.true`).order('created_at',{ascending:false}), 15000)
       if(error) throw error
       // Parcial que já tem voo do dia (continuacao_de) não está mais em aberto.
       const idsParciais = (data||[]).filter(r=>r.status==='pausado_dia').map(r=>r.id)
@@ -2878,15 +2892,15 @@ export default function PilotApp({onSwitchMode}) {
         const { data: filhos, error: e2 } = await supabase.from('relatorios').select('continuacao_de').in('continuacao_de', idsParciais)
         if(!e2) continuados = [...continuados, ...(filhos||[]).map(f=>f.continuacao_de)]
       }
-      const abertos = (data||[]).filter(r=>!(r.status==='pausado_dia' && continuados.includes(r.id)))
+      const abertos = (data||[]).filter(r=>r.correcao_liberada || !(r.status==='pausado_dia' && continuados.includes(r.id)))
       setFlightsAbertos(abertos); saveCache('orofly_cache_voos_abertos',abertos)
     } catch(e) {
       // Sem sinal: os abertos guardados, com o que mudou no aparelho por cima (um parcial
       // retomado e finalizado aqui já não está em aberto).
       const continuados = parciaisContinuados()
       setFlightsAbertos(comVoosDoAparelho(loadCache('orofly_cache_voos_abertos').filter(r=>r.piloto_id===profile.id))
-        .filter(r=>ABERTOS.includes(r.id===relId ? statusAtual() : r.status))
-        .filter(r=>!(r.status==='pausado_dia' && continuados.includes(r.id))))
+        .filter(r=>r.correcao_liberada || ABERTOS.includes(r.id===relId ? statusAtual() : r.status))
+        .filter(r=>r.correcao_liberada || !(r.status==='pausado_dia' && continuados.includes(r.id))))
     }
   }
   useEffect(()=>{ carregarFlightsAbertos() },[profile?.id,opState]) // eslint-disable-line
@@ -3067,6 +3081,7 @@ export default function PilotApp({onSwitchMode}) {
     try{localStorage.removeItem(LS_KEY)}catch{}
     setForm({...initForm(), velocidade_drone:wizardDefaults.velocidadeDrone, altura:wizardDefaults.altura, faixa_i:wizardDefaults.faixa, faixa_f:wizardDefaults.faixa})
     setOpState('idle');setRelId(null);setOsAtual(null);setSaveStatus(null);setPendingSync(false)
+    modoCorrecaoRef.current=false; setModoCorrecao(false)
     setMotivoNaoAplicada('');setMotivoNaoAplicadaPorTalhao({})
     setObsFotos([null,null,null]);setObsFotoFiles([null,null,null])
     setFotoMapa(null);setFotoMapaFile(null)
@@ -3192,8 +3207,11 @@ export default function PilotApp({onSwitchMode}) {
                 <div key={rel.id} onClick={()=>abrirVooAberto(rel.id)} style={{background:'#f7fbf8',borderRadius:14,padding:'12px 14px',marginBottom:8,cursor:'pointer',border:'1px solid #e8eee8'}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                     <div style={{fontSize:14,fontWeight:700,color:theme.text}}>{rel.cliente||'—'} — {rel.fazenda||'—'}</div>
-                    <span style={{fontSize:10,fontWeight:700,color:'#00A86B',background:theme.successBg,borderRadius:20,padding:'3px 9px',whiteSpace:'nowrap',marginLeft:8}}>{STATUS_LABEL[rel.status]||rel.status}</span>
+                    {rel.correcao_liberada
+                      ? <span style={{fontSize:10,fontWeight:700,color:'#1D4ED8',background:'#EFF6FF',borderRadius:20,padding:'3px 9px',whiteSpace:'nowrap',marginLeft:8}}>✏️ Corrigir</span>
+                      : <span style={{fontSize:10,fontWeight:700,color:'#00A86B',background:theme.successBg,borderRadius:20,padding:'3px 9px',whiteSpace:'nowrap',marginLeft:8}}>{STATUS_LABEL[rel.status]||rel.status}</span>}
                   </div>
+                  {rel.correcao_liberada&&<div style={{fontSize:11.5,color:'#1D4ED8',marginTop:3,fontWeight:600}}>O gestor liberou pra você corrigir{rel.correcao_liberada_por?` (${rel.correcao_liberada_por})`:''}</div>}
                   {rel.localizacao&&<div style={{fontSize:12,color:theme.textFaint2,marginTop:2}}>Talhão {rel.localizacao}</div>}
                   <div style={{fontSize:11,color:theme.textFaint2,marginTop:2}}>{new Date(rel.dt_inicio||rel.created_at).toLocaleDateString('pt-BR')}</div>
                 </div>
@@ -6278,10 +6296,16 @@ Quando: ${tempoErroDebug.quando}`}
             <div style={sw.pageTitle}>Ação</div>
             <div style={sw.pageSub}>Passo 4 de 5: Controle do voo</div>
 
-            {/* Botão principal — Iniciar / Pausar-Retomar com o cronômetro embutido — + Finalizar ao lado */}
+            {modoCorrecao&&(
+              <div style={{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:12,padding:'10px 12px',marginBottom:12,fontSize:12.5,color:'#1E3A8A',lineHeight:1.5}}>
+                <b>✏️ Corrigindo um voo já fechado</b> — o gestor liberou. Confira os passos 1 a 3, corrija o que precisar e toque em <b>Finalizar</b> pra fechar de novo. A data e o horário do voo continuam os mesmos.
+              </div>
+            )}
+            {/* Botão principal — Iniciar / Pausar-Retomar com o cronômetro embutido — + Finalizar ao lado.
+                Na correção só o Finalizar: retomar abriria pausas com a data de hoje. */}
             {opState!=='paused_day'&&opState!=='finished'&&(
               <div style={{display:'flex',gap:8,marginBottom:10}}>
-                <button style={{flex:2,background:opState==='idle'?'linear-gradient(135deg,#00A86B,#22c476)':opState==='paused'?theme.warningBg:'#00A86B',
+                {!modoCorrecao&&<button style={{flex:2,background:opState==='idle'?'linear-gradient(135deg,#00A86B,#22c476)':opState==='paused'?theme.warningBg:'#00A86B',
                     color:opState==='paused'?theme.warningText:'#fff',border:opState==='paused'?`1.5px solid ${theme.warningText}`:'none',
                     borderRadius:16,padding:'14px 10px',display:'flex',alignItems:'center',justifyContent:'center',gap:8,cursor:'pointer',
                     fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:14,boxShadow:opState==='idle'?'0 6px 16px rgba(14,159,110,0.3)':'none'}}
@@ -6301,8 +6325,8 @@ Quando: ${tempoErroDebug.quando}`}
                     const pad=n=>String(n).padStart(2,'0')
                     return <>{opState==='paused'?'▶️ Retomar':'⏸️ Pausar'} · {pad(h)}:{pad(m)}:{pad(sec)}</>
                   })()}
-                </button>
-                <div style={{flex:1,position:'relative',display:'flex',gap:3}}>
+                </button>}
+                <div style={{flex:modoCorrecao?3:1,position:'relative',display:'flex',gap:3}}>
                   <button style={{flex:1,background:theme.dangerBg,border:'none',borderRadius:16,padding:'10px 4px',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',opacity:(opState==='running'||opState==='paused')?1:.4}}
                     disabled={opState!=='running'&&opState!=='paused'}
                     onClick={()=>{
@@ -6322,7 +6346,7 @@ Quando: ${tempoErroDebug.quando}`}
               </div>
             )}
 
-            {(opState==='running'||opState==='paused')&&(()=>{
+            {(opState==='running'||opState==='paused')&&!modoCorrecao&&(()=>{
               const fmtHMS=secs=>{const h=Math.floor(secs/3600),m=Math.floor((secs%3600)/60),s=secs%60;const pad=n=>String(n).padStart(2,'0');return `${pad(h)}:${pad(m)}:${pad(s)}`}
               return (
                 <div style={{display:'flex',justifyContent:'center',gap:16,marginBottom:14,fontSize:11,color:theme.textFaint2,fontFamily:'ui-monospace,monospace'}}>
