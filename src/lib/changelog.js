@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.3',
+    data: '2026-12-03',
+    itens: [
+      { tipo: 'correcao', titulo: 'Mapa do Radar de Chuva',
+        texto: 'Na tela Tempo do app do piloto, o mapa por baixo do Radar de Chuva tinha sumido: no lugar das cidades e estradas apareciam quadradinhos escritos "API KEY REQUIRED". O serviço de mapas usado ali (CARTO) passou a exigir chave paga; trocamos pelo do Esri, o mesmo do satélite do painel, que é gratuito. Pelo navegador vale na hora; no app instalado, a partir da 13.3.' },
+    ],
+  },
+  {
     versao: '13.2',
     data: '2026-12-01',
     itens: [

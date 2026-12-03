@@ -7507,7 +7507,10 @@ function RadarChuva({ lat, lng }) {
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
         <script>
           var map = L.map('map',{zoomControl:true,maxZoom:18}).setView([${lat},${lng}],7);
-          L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',maxZoom:18,maxNativeZoom:18,subdomains:'abcd'}).addTo(map);
+          // Fundo do Esri (o mesmo servidor do satélite do painel), que não pede chave. Até a
+          // 13.2 era o "voyager" da CARTO, que passou a exigir chave: em 03/12/2026 cada
+          // quadradinho vinha escrito "API KEY REQUIRED" e o mapa sumia por baixo da chuva.
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:18,maxNativeZoom:18}).addTo(map);
           // maxNativeZoom bem menor que maxZoom é de propósito: o servidor do RainViewer não
           // tem tiles de radar em zoom de cidade (ex: 14+) — sem isso o Leaflet tentava buscar
           // um tile que não existe e a tela quebrava com quadros cinza. Com maxNativeZoom:10,
