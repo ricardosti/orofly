@@ -9,6 +9,7 @@ import {
   planejarSincronizacao, lerPlanilhaLancamentos, orcadoRealizado, lerPlanilhaOrcamento, SIMULADOR_PADRAO, simularPreco, rendimentoReal,
 } from '../lib/financeiro'
 import { salvarOuCompartilharPdf, salvarOuCompartilharBlob } from '../lib/nativeShare'
+import { bordas, alturaMax } from '../lib/areaSegura'
 
 // Financeiro (Beta) — Administrativo & Financeiro → Financeiro (Beta), só admin. O que veio da
 // plataforma do Isaque (13/10/2026): lançamentos a pagar e receber, dashboard, DRE, orçamento e
@@ -390,8 +391,8 @@ function Lancamentos({ ui, lancs, recarregar, cfg, relatorios, custos, clientes,
 
 function Modal({ ui, titulo, fechar, children, largura = 620 }) {
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={fechar}>
-      <div style={{ background: ui.theme.card, borderRadius: 16, width: '100%', maxWidth: largura, maxHeight: '90vh', overflow: 'auto', padding: 20 }} onClick={e => e.stopPropagation()}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={fechar}>
+      <div style={{ background: ui.theme.card, borderRadius: 16, width: '100%', maxWidth: largura, maxHeight: alturaMax(90), overflow: 'auto', padding: 20 }} onClick={e => e.stopPropagation()}>
         <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 17, fontWeight: 700, color: ui.theme.text, marginBottom: 12 }}>{titulo}</div>
         {children}
       </div>

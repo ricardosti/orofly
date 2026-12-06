@@ -11,6 +11,7 @@
 // o usuário clica em "Confirmar Importação" — até lá é só leitura local (dry-run).
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
+import { bordas, alturaMax } from '../lib/areaSegura'
 
 const PRODUTO_OPTS = ['Inseticida', 'Herbicida', 'Fungicida']
 
@@ -104,7 +105,7 @@ export default function ImportarFazendasModal({ supabase, invClientes, invFazend
 
   if (!fazendasGrupo) {
     return (
-      <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={onClose}>
         <div style={{ background: theme.card, borderRadius: 20, width: '100%', maxWidth: 480, padding: 24 }} onClick={e => e.stopPropagation()}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
             <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 16, fontWeight: 700 }}>📤 Importar Fazendas/Talhões</div>
@@ -192,8 +193,8 @@ export default function ImportarFazendasModal({ supabase, invClientes, invFazend
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div style={{ background: theme.card, borderRadius: 20, width: '100%', maxWidth: 720, maxHeight: '88vh', overflowY: 'auto', padding: 24 }} onClick={e => e.stopPropagation()}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={onClose}>
+      <div style={{ background: theme.card, borderRadius: 20, width: '100%', maxWidth: 720, maxHeight: alturaMax(88), overflowY: 'auto', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
           <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 16, fontWeight: 700 }}>📤 Importar Fazendas/Talhões</div>
           <button style={{ background: 'none', border: 'none', fontSize: 18, color: theme.textFaint2, cursor: 'pointer' }} onClick={onClose}>✕</button>

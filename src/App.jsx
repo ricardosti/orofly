@@ -5,6 +5,7 @@ import { LanguageProvider, useLanguage } from './lib/i18n'
 import LoginPage from './pages/LoginPage'
 import PilotApp from './pages/PilotApp'
 import AdminPanel from './pages/AdminPanel'
+import BarraDeStatusIphone, { useBarraDeStatus } from './components/BarraDeStatusIphone'
 
 function AppRouter() {
   const { user, profile, loading } = useAuth()
@@ -43,6 +44,7 @@ function AppRouter() {
 // pra não dar flash de cor quando troca de uma pra outra. Some assim que loading vira false
 // (não tem duração fixa: se a sessão carrega rápido, a animação só passa rapidinho).
 function Splash() {
+  useBarraDeStatus('transparent', true)
   return (
     <div style={{minHeight:'100dvh',height:'100dvh',background:'radial-gradient(circle at 15% 15%, #123d2c 0%, #0b1210 45%, #0b1210 100%)',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:18,overflow:'hidden'}}>
       <style>{`
@@ -82,6 +84,7 @@ function Splash() {
 }
 
 function Bloqueado() {
+  useBarraDeStatus('#f4f8f5')
   const { signOut } = useAuth()
   const { t } = useLanguage()
   return (
@@ -97,5 +100,5 @@ function Bloqueado() {
 }
 
 export default function App() {
-  return <ThemeProvider><LanguageProvider><AuthProvider><AppRouter /></AuthProvider></LanguageProvider></ThemeProvider>
+  return <ThemeProvider><LanguageProvider><AuthProvider><AppRouter /><BarraDeStatusIphone /></AuthProvider></LanguageProvider></ThemeProvider>
 }

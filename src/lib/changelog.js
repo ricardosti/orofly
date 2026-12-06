@@ -12,6 +12,16 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.4',
+    data: '2026-12-05',
+    itens: [
+      { tipo: 'correcao', titulo: 'iPhone: topo e rodapé da tela',
+        texto: 'No app do iPhone, o topo das telas ficava escondido atrás da hora e da bateria — no painel, a barra com o menu e os botões; no app do piloto, o cabeçalho verde. Agora as telas descontam a barra de status em cima, o traço de início embaixo e o recorte da câmera com o celular deitado, e a hora fica sempre legível, em branco ou preto conforme a cor da tela. Vale a partir da próxima atualização do app na App Store. Avisado pelo Rodolfo.' },
+      { tipo: 'correcao', titulo: 'Cabeçalho verde do app do piloto',
+        texto: 'No app do piloto, o logo e os botões do cabeçalho verde (Novo voo, Relatórios, Tempo, Notas, Agenda e as outras telas) e as barras do editor de foto estavam colados na borda, sem a folga prevista: um erro na conta do espaçamento fazia o navegador ignorá-la desde julho. Agora têm o respiro certo. No navegador vale na hora; no app instalado, a partir da 13.4.' },
+    ],
+  },
+  {
     versao: '13.3',
     data: '2026-12-03',
     itens: [

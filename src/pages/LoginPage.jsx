@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../lib/theme'
 import { APP_VERSION } from '../lib/version'
+import { useBarraDeStatus } from '../components/BarraDeStatusIphone'
 
 function useIsMobile() {
   const [m, setM] = useState(() => window.innerWidth < 860)
@@ -22,6 +23,7 @@ const Logo = ({ size = 34 }) => (
 )
 
 export default function LoginPage() {
+  useBarraDeStatus('transparent', true) // fundo escuro em degradê: só a hora em branco, sem faixa
   const { theme } = useTheme()
   const { signIn } = useAuth()
   const isMobile = useIsMobile()

@@ -3,6 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <script>
+    // App do iPhone: a página vai até a borda da tela (viewport-fit=cover) e cada barra desconta
+    // a hora/bateria, o traço de início e o recorte da câmera com env(safe-area-inset-*), ver
+    // src/lib/areaSegura.js. Sem o cover o iPhone devolve 0 nesses env() e o topo do app ficava
+    // escondido atrás da barra de status (Rodolfo, 05/12/2026). Só no iPhone: no Android o
+    // Capacitor já encaixa o app na área segura, e o cover lá mudaria esse comportamento.
+    // O window.Capacitor do app já existe aqui: o iOS o injeta antes de qualquer script da página.
+    if (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios') {
+      document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
+      document.documentElement.setAttribute('data-app-iphone', '');
+    }
+  </script>
   <meta name="theme-color" content="#111a14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

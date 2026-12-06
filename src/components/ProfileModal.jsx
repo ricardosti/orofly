@@ -4,6 +4,7 @@ import { caminhoAssinatura, esquecerAssinatura } from '../lib/pdf'
 import { supabase } from '../lib/supabase'
 import { useTheme } from '../lib/theme'
 import { useLanguage } from '../lib/i18n'
+import { bordas, alturaMax } from '../lib/areaSegura'
 
 // Assinatura limpa: tira o fundo claro (papel fotografado), deixa o traço escuro e corta as
 // sobras. Sai um PNG transparente, que assenta em cima da linha dos PDFs.
@@ -150,8 +151,8 @@ export default function ProfileModal({ profile, onClose, onSaved }) {
   const labelStyle = { fontSize: 10, fontWeight: 700, color: theme.textFaint2, letterSpacing: .5, marginBottom: 5, display: 'block', fontFamily: "'Syne',sans-serif" }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div style={{ background: theme.card, borderRadius: 24, width: '100%', maxWidth: 400, maxHeight: '90vh', overflowY: 'auto', padding: 24 }} onClick={e => e.stopPropagation()}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={onClose}>
+      <div style={{ background: theme.card, borderRadius: 24, width: '100%', maxWidth: 400, maxHeight: alturaMax(90), overflowY: 'auto', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 18, fontWeight: 700, color: theme.text, marginBottom: 20 }}>{t('👤 Meu Perfil')}</div>
 
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>

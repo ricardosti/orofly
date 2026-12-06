@@ -5,6 +5,7 @@ import { fichasParaExportar, gerarPdfFichas, planilhaFichasBlob, limparFicha, MO
 import { lerRegistroDrone, bateriasDoVoo, gruposPorTalhao, bateriasParaFicha, completarClima, areaDasBaterias } from '../lib/registroDrone'
 import { lerRegistroKestrel, climaDaKestrel, semKestrel } from '../lib/registroKestrel'
 import { salvarOuCompartilharPdf, salvarOuCompartilharBlob } from '../lib/nativeShare'
+import { bordas, alturaMax } from '../lib/areaSegura'
 
 // Gestão → Monitoramento Climático (Beta). Junta as fichas lançadas pelos pilotos nos voos
 // (relatorios.monitoramento_clima) com as fichas manuais do painel (fichas_clima), que podem ou
@@ -308,8 +309,8 @@ export default function MonitoramentoClimaAdmin({ relatorios, setRelatorios, faz
       <div style={{ fontSize: 11, color: theme.textFaint2 }}>Sem nenhuma marcada, o PDF/Excel sai com todas as fichas do período. Área aplicada em branco sai a do relatório do voo; volume consumido só sai se for digitado na ficha.</div>
 
       {editor && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: theme.card, borderRadius: 16, width: '100%', maxWidth: 760, maxHeight: '92vh', overflowY: 'auto', padding: 22 }} onClick={e => e.stopPropagation()}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }}>
+          <div style={{ background: theme.card, borderRadius: 16, width: '100%', maxWidth: 760, maxHeight: alturaMax(92), overflowY: 'auto', padding: 22 }} onClick={e => e.stopPropagation()}>
             <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 16, fontWeight: 700, marginBottom: 14, color: theme.text }}>
               {editor.tipo === 'voo' || editor.id ? '✏️ Editar ficha' : '🌡️ Nova ficha'}
             </div>

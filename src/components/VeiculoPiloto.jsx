@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { itensDoChecklist, avaliarChecklist, medidorDe, hojeISO, STATUS_VEICULO } from '../lib/frota'
+import { topo, base } from '../lib/areaSegura'
 
 // App do piloto → Veículo: checklist de saída (veículo + kit da operação) e abastecimento.
 // Checklist com item crítico reprovado bloqueia o veículo no banco (trigger
@@ -52,7 +53,7 @@ export default function VeiculoPiloto({ supabase, profile, veiculos, theme, show
 
   const st = v && STATUS_VEICULO[v.status]
   return (
-    <div style={{ maxWidth: 480, margin: '0 auto', padding: 16, minHeight: '100vh', background: theme.bg, fontFamily: "'Poppins',sans-serif" }}>
+    <div style={{ maxWidth: 480, margin: '0 auto', padding: `${topo(16)} 16px ${base(16)}`, minHeight: '100vh', background: theme.bg, fontFamily: "'Poppins',sans-serif" }}>
       <button onClick={onVoltar} style={{ ...botao(theme.card, theme.text), width: 'auto', marginBottom: 12, border: `1px solid ${theme.cardBorder2}` }}>← Voltar</button>
       <div style={{ fontSize: 20, fontWeight: 700, color: theme.text, marginBottom: 10 }}>🛻 Veículo</div>
       {veiculos.length === 0 ? <div style={card}>Nenhum veículo cadastrado. Peça ao gestor pra cadastrar em Gestão → Frota.</div> : <>

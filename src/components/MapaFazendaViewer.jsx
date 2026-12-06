@@ -7,6 +7,8 @@ import { comprimentoMetros, areaHectares, perimetroMetros } from '../lib/medicao
 import { hslParaHex, matizDaCor, CORES_ATALHO, GRADIENTE_MATIZ } from '../lib/cores'
 import { salvarMapaAvulso, lerMapaAvulso, lerMetaMapaAvulso, salvarMetaMapaAvulso } from '../lib/mapasAvulsos'
 import { detectarCantosPorOcr } from '../lib/ocrCoordenadas'
+import { topo, base, esquerda, direita } from '../lib/areaSegura'
+import { useBarraDeStatus } from './BarraDeStatusIphone'
 
 // Resolução de renderização do PDF — alta o bastante pra ficar nítido até no zoom máximo
 // (6x) num celular comum, sem precisar re-renderizar a cada nível de zoom (o PDF é vetorial,
@@ -29,6 +31,7 @@ const RENDER_DEGRAUS = [4000, 3200, 2200, 1400]
 // `avulso` (PDF solto do celular, sem vínculo — persiste só localmente, se o usuário marcou
 // "salvar offline"). Um dos dois deve ser passado; nunca os dois.
 export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }) {
+  useBarraDeStatus('#0b1210')
   const modoAvulso = !fazenda && !!avulso
   const canvasRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -1000,7 +1003,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
 
       {/* HUD topo — voltar / nome da fazenda / opções */}
       <div style={{ position:'absolute', top:0, left:0, right:0, zIndex:20, display:'flex', alignItems:'center', gap:10,
-        padding:'calc(env(safe-area-inset-top,0px) + 10px) 12px 24px', background:'linear-gradient(rgba(11,18,16,.8),rgba(11,18,16,0))', pointerEvents:'none' }}>
+        padding:`${topo(10)} ${direita(12)} 24px ${esquerda(12)}`, background:'linear-gradient(rgba(11,18,16,.8),rgba(11,18,16,0))', pointerEvents:'none' }}>
         <button onClick={onClose} style={{ pointerEvents:'auto', width:36, height:36, borderRadius:'50%', background:'rgba(255,255,255,.14)', border:'none', color:'#fff', fontSize:18, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>←</button>
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ color:'#fff', fontWeight:700, fontSize:14, fontFamily:"'Syne',sans-serif", whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{modoAvulso ? nomeArquivoAvulso : fazenda?.nome}</div>
@@ -1012,7 +1015,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
       </div>
       {menuAberto && <div onClick={()=>setMenuAberto(false)} style={{ position:'absolute', inset:0, zIndex:20 }}/>}
       {menuAberto && (
-        <div style={{ position:'absolute', top:'calc(env(safe-area-inset-top,0px) + 54px)', right:12, zIndex:21, background:'#fff', borderRadius:14, boxShadow:'0 10px 30px rgba(0,0,0,.4)', overflow:'hidden', minWidth:210 }}>
+        <div style={{ position:'absolute', top:'calc(env(safe-area-inset-top,0px) + 54px)', right:direita(12), zIndex:21, background:'#fff', borderRadius:14, boxShadow:'0 10px 30px rgba(0,0,0,.4)', overflow:'hidden', minWidth:210 }}>
           {/* Medição só faz sentido com o mapa calibrado — sem bounds não há como
               converter pixel em coordenada, e a conta sairia inventada. */}
           {bounds && (
@@ -1176,19 +1179,19 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
               </div>
             )}
             {(zoom>1.02||zoom<0.98) && !calibrando && (
-              <button onClick={resetZoom} style={{ position:'absolute', right:8, bottom:160, background:'rgba(11,18,16,.75)', color:'#fff', border:'none', borderRadius:20, padding:'6px 12px', fontSize:11, fontWeight:600, cursor:'pointer' }}>
+              <button onClick={resetZoom} style={{ position:'absolute', right:direita(8), bottom:160, background:'rgba(11,18,16,.75)', color:'#fff', border:'none', borderRadius:20, padding:'6px 12px', fontSize:11, fontWeight:600, cursor:'pointer' }}>
                 ⤢ {zoom.toFixed(1)}x — resetar
               </button>
             )}
             {escala && !calibrando && (
-              <div style={{ position:'absolute', left:12, bottom:160, display:'flex', flexDirection:'column', alignItems:'flex-start', pointerEvents:'none' }}>
+              <div style={{ position:'absolute', left:esquerda(12), bottom:160, display:'flex', flexDirection:'column', alignItems:'flex-start', pointerEvents:'none' }}>
                 <div style={{ width:escala.larguraPx, height:4, background:'rgba(11,18,16,.75)', borderLeft:'2px solid rgba(11,18,16,.75)', borderRight:'2px solid rgba(11,18,16,.75)' }}/>
                 <span style={{ fontSize:10, fontWeight:700, color:'#fff', background:'rgba(11,18,16,.75)', borderRadius:6, padding:'1px 5px', marginTop:2 }}>{escala.label}</span>
               </div>
             )}
             {temMapa && !carregando && !calibrando && (
               <button onClick={alternarBussola} title="Bússola — toque pra girar o mapa seguindo a direção do celular, ou resetar pro norte"
-                style={{ position:'absolute', right:8, top:'calc(env(safe-area-inset-top,0px) + 62px)', width:34, height:34, borderRadius:'50%', padding:0,
+                style={{ position:'absolute', right:direita(8), top:'calc(env(safe-area-inset-top,0px) + 62px)', width:34, height:34, borderRadius:'50%', padding:0,
                   background: seguindoBussola ? '#00A86B' : 'rgba(11,18,16,.75)', border:'none', cursor:'pointer',
                   display:'flex', alignItems:'center', justifyContent:'center' }}>
                 <div style={{ position:'relative', width:14, height:14 }}>
@@ -1214,7 +1217,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
           {/* Barra da MEDIÇÃO — ocupa o lugar da barra de coordenada enquanto mede, pra
               não empilhar dois painéis em cima do mapa num celular. */}
           {medindo && !calibrando && !calibrandoImagem && (
-            <div style={{ position:'absolute', left:12, right:12, zIndex:16, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
+            <div style={{ position:'absolute', left:esquerda(12), right:direita(12), zIndex:16, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
               background:'rgba(11,18,16,.9)', color:'#fff', borderRadius:14, padding:'11px 12px' }}>
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:9 }}>
                 <div style={{ flex:1, minWidth:0 }}>
@@ -1251,7 +1254,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
           {/* Barra do DESENHO — mesma vaga da barra de coordenada, pra não empilhar dois
               painéis sobre o mapa num celular. */}
           {desenhoAtivo && !medindo && !calibrando && !calibrandoImagem && (
-            <div style={{ position:'absolute', left:12, right:12, zIndex:16, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
+            <div style={{ position:'absolute', left:esquerda(12), right:direita(12), zIndex:16, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
               background:'rgba(11,18,16,.92)', color:'#fff', borderRadius:14, padding:'11px 12px' }}>
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:10 }}>
                 <div style={{ flex:1, minWidth:0 }}>
@@ -1318,7 +1321,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
           )}
 
           {!medindo && !desenhoAtivo && !calibrando && !calibrandoImagem && (
-            <div style={{ position:'absolute', left:12, right:12, zIndex:15, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
+            <div style={{ position:'absolute', left:esquerda(12), right:direita(12), zIndex:15, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)',
               background:'rgba(11,18,16,.82)', color:'#fff', borderRadius:14, padding:'10px 12px', display:'flex', alignItems:'center', gap:10 }}>
               <div style={{ flex:1, minWidth:0 }}>
                 {!bounds ? (
@@ -1376,7 +1379,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
           {/* FAB — centraliza e trava a câmera na posição do GPS */}
           {!calibrando && !calibrandoImagem && (
             <button onClick={alternarSeguirGps} disabled={!pinPx} title="Centralizar na minha localização"
-              style={{ position:'absolute', right:14, zIndex:15, bottom:'calc(env(safe-area-inset-bottom,0px) + 96px)',
+              style={{ position:'absolute', right:direita(14), zIndex:15, bottom:'calc(env(safe-area-inset-bottom,0px) + 96px)',
                 width:52, height:52, borderRadius:'50%', border:'none', fontSize:21, cursor: pinPx ? 'pointer' : 'default',
                 background: seguindoGps ? '#00A86B' : '#fff', color: seguindoGps ? '#fff' : '#00A86B',
                 boxShadow:'0 4px 16px rgba(0,0,0,.4)', opacity: pinPx ? 1 : .5 }}>
@@ -1386,7 +1389,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
 
           {calibrando && (
             <div style={{ position:'absolute', left:0, right:0, bottom:0, zIndex:20, background:'#fff', borderTopLeftRadius:20, borderTopRightRadius:20,
-              padding:'14px 16px calc(env(safe-area-inset-bottom,0px) + 16px)', display:'flex', flexDirection:'column', gap:8, boxShadow:'0 -10px 30px rgba(0,0,0,.35)' }}>
+              padding:`14px ${direita(16)} ${base(16)} ${esquerda(16)}`, display:'flex', flexDirection:'column', gap:8, boxShadow:'0 -10px 30px rgba(0,0,0,.35)' }}>
               {pendente ? (
                 <>
                   <div style={{ fontSize:11, fontWeight:700, color:'#5c7568' }}>COORDENADA DO PONTO {pontosCalib.length+1}</div>
@@ -1420,7 +1423,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
 
           {calibrandoImagem && (
             <div style={{ position:'absolute', left:0, right:0, bottom:0, zIndex:20, background:'#fff', borderTopLeftRadius:20, borderTopRightRadius:20,
-              padding:'14px 16px calc(env(safe-area-inset-bottom,0px) + 16px)', display:'flex', flexDirection:'column', gap:8, boxShadow:'0 -10px 30px rgba(0,0,0,.35)', maxHeight:'70vh', overflowY:'auto' }}>
+              padding:`14px ${direita(16)} ${base(16)} ${esquerda(16)}`, display:'flex', flexDirection:'column', gap:8, boxShadow:'0 -10px 30px rgba(0,0,0,.35)', maxHeight:'70vh', overflowY:'auto' }}>
               <div style={{ fontSize:11.5, color:'#5c7568' }}>
                 📐 Leia as coordenadas impressas nas bordas da imagem e digite os 2 cantos abaixo pra alinhar o mapa com o GPS.
               </div>
@@ -1460,7 +1463,7 @@ export default function MapaFazendaViewer({ supabase, fazenda, avulso, onClose }
 
       {/* Log de diagnóstico — escondido por padrão, só aparece via menu ⋯ "Mostrar log (debug)" */}
       {mostrarLog && logs.length > 0 && (
-        <div style={{ position:'absolute', left:12, right:12, zIndex:22, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)', background:'#0b1210', borderRadius:12, padding:10, maxHeight:'40vh', display:'flex', flexDirection:'column' }}>
+        <div style={{ position:'absolute', left:esquerda(12), right:direita(12), zIndex:22, bottom:'calc(env(safe-area-inset-bottom,0px) + 16px)', background:'#0b1210', borderRadius:12, padding:10, maxHeight:'40vh', display:'flex', flexDirection:'column' }}>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
             <span style={{ fontSize:10, fontWeight:700, color:'#8fe6b8', letterSpacing:.5 }}>LOG (debug)</span>
             <div style={{ display:'flex', gap:6 }}>

@@ -35,6 +35,8 @@ import { Clock, Map, FileBarChart2, CalendarDays, Receipt, CloudSun, Sun, Cloud,
 import { Drone as PhDrone, House as PhHouse, Gear as PhGear, CalendarBlank as PhCalendarBlank } from '@phosphor-icons/react'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
+import { topo, base, direita } from '../lib/areaSegura'
+import { useBarraDeStatus } from '../components/BarraDeStatusIphone'
 import { apiUrl, cabecalhoLogin } from '../lib/apiBase'
 
 // Ícone de "nova missão" — trilha pontilhada até um pin de mapa
@@ -579,6 +581,9 @@ export default function PilotApp({onSwitchMode}) {
     urlAssinada(supabase, profile.avatar_url).then(url => { if (url) setAvatarUrl(url) })
   }, [profile?.avatar_url])
   const [view,setView] = useState('home')
+  // iPhone: a faixa atrás da hora/bateria acompanha o topo da tela — o cabeçalho branco do
+  // Início, o fundo da tela do Veículo (que não tem cabeçalho) e o verde de todas as outras.
+  useBarraDeStatus(view==='home' ? theme.card : view==='veiculo' ? theme.bg : '#00A86B')
   const isPopRef = useRef(false)
   const isFirstViewRef = useRef(true)
 
@@ -3032,7 +3037,7 @@ export default function PilotApp({onSwitchMode}) {
   // não fazia nada visível (o aviso simplesmente não tinha onde renderizar).
   const ExitConfirmModal = () => !exitConfirm ? null : (
     <div style={s.modalOverlay} onClick={()=>setExitConfirm(false)}>
-      <div style={{...s.modal,paddingBottom:32}} onClick={e=>e.stopPropagation()}>
+      <div style={{...s.modal,paddingBottom:base(32)}} onClick={e=>e.stopPropagation()}>
         <div style={s.modalTitle}>⚠️ Operação em andamento</div>
         <p style={{fontSize:14,color:theme.textMuted,marginBottom:20,lineHeight:1.6}}>Você tem uma operação em andamento. Os dados estão salvos. Deseja sair?</p>
         <div style={{display:'flex',gap:10}}>
@@ -3048,7 +3053,7 @@ export default function PilotApp({onSwitchMode}) {
   // parecer quebrado. Esse modal funciona em qualquer contexto (preview, app, navegador).
   const ConfirmDialogModal = () => !confirmDialog ? null : (
     <div style={s.modalOverlay} onClick={()=>setConfirmDialog(null)}>
-      <div style={{...s.modal,paddingBottom:32}} onClick={e=>e.stopPropagation()}>
+      <div style={{...s.modal,paddingBottom:base(32)}} onClick={e=>e.stopPropagation()}>
         <div style={s.modalTitle}>⚠️ Confirmar</div>
         <p style={{fontSize:14,color:theme.textMuted,marginBottom:20,lineHeight:1.6}}>{confirmDialog.message}</p>
         <div style={{display:'flex',gap:10}}>
@@ -3115,8 +3120,8 @@ export default function PilotApp({onSwitchMode}) {
 
   const sw = {
     wrap:{maxWidth:480,margin:'0 auto',minHeight:'100vh',display:'flex',flexDirection:'column',background:theme.card,fontFamily:"'Poppins',sans-serif"},
-    header:{background:'linear-gradient(135deg,#00A86B 0%,#00875A 100%)',padding:'calc(env(safe-area-inset-top,0px)+14px) 18px 0'},
-    logoRow:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:12},
+    header:{background:'linear-gradient(135deg,#00A86B 0%,#00875A 100%)',paddingTop:topo(14)},
+    logoRow:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:12,padding:'0 18px'},
     logoTxt:{fontFamily:"'Poppins',sans-serif",fontSize:19,fontWeight:700,color:'#fff',display:'flex',alignItems:'center',gap:8},
     stepsWrap:{padding:'0 18px 14px'},
     stepsRow:{display:'flex',alignItems:'center'},
@@ -3313,7 +3318,7 @@ export default function PilotApp({onSwitchMode}) {
     return (
       <div ref={ptrContainerRef} style={{...s.wrap,position:'relative'}}>
         <div style={{position:'absolute',top:0,left:0,right:0,display:'flex',justifyContent:'center',height:0,overflow:'visible',zIndex:5,pointerEvents:'none'}}>
-          <div style={{marginTop:10,width:30,height:30,borderRadius:'50%',background:theme.card,boxShadow:'0 2px 8px rgba(11,18,16,0.18)',display:'flex',alignItems:'center',justifyContent:'center',opacity:ptrPull>4||ptrRefreshing?1:0,transform:`translateY(${Math.max(ptrPull,ptrRefreshing?55:0)-30}px)`,transition:ptrRefreshing?'none':'opacity .15s'}}>
+          <div style={{marginTop:topo(10),width:30,height:30,borderRadius:'50%',background:theme.card,boxShadow:'0 2px 8px rgba(11,18,16,0.18)',display:'flex',alignItems:'center',justifyContent:'center',opacity:ptrPull>4||ptrRefreshing?1:0,transform:`translateY(${Math.max(ptrPull,ptrRefreshing?55:0)-30}px)`,transition:ptrRefreshing?'none':'opacity .15s'}}>
             <RefreshCw size={15} color="#00A86B" className={ptrRefreshing?'of-ptr-spin':''} style={{transform:ptrRefreshing?'none':`rotate(${ptrPull*3}deg)`}}/>
           </div>
         </div>
@@ -3550,7 +3555,7 @@ export default function PilotApp({onSwitchMode}) {
         {/* Botão flutuante do Assistente Orofly */}
         {!aiChatOpen && (
           <button onClick={()=>{ setAiChatOpen(true); if(aiMessages===null) setAiMessages([{de:'ia',texto:`Oi, ${primeiroNome}! 👋 Sou o Assistente Orofly (beta) — posso te ajudar com previsão do tempo, seu resumo de voos e agenda. O que você quer saber?`}]) }}
-            style={{position:'fixed',right:16,bottom:86,zIndex:60,width:56,height:56,borderRadius:'50%',background:'linear-gradient(135deg,#00A86B,#00875A)',border:'none',boxShadow:'0 8px 20px rgba(0,168,107,0.4)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:26,cursor:'pointer'}}>
+            style={{position:'fixed',right:direita(16),bottom:base(86),zIndex:60,width:56,height:56,borderRadius:'50%',background:'linear-gradient(135deg,#00A86B,#00875A)',border:'none',boxShadow:'0 8px 20px rgba(0,168,107,0.4)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:26,cursor:'pointer'}}>
             🤖
           </button>
         )}
@@ -3607,7 +3612,7 @@ export default function PilotApp({onSwitchMode}) {
   }
 
   if(view==='flights') return (
-    <div style={{...s.wrap,paddingBottom:80}}>
+    <div style={{...s.wrap,paddingBottom:base(80)}}>
       <div style={s.header}>
         <div style={s.headerInner}>
           <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -3726,7 +3731,7 @@ export default function PilotApp({onSwitchMode}) {
       || fazendasComMapa[0]
     const fzSel = fazendasComMapa.find(f=>f.id===mapaTabFazendaId) || defaultFz
     return (
-      <div style={{...s.wrap,paddingBottom:90}}>
+      <div style={{...s.wrap,paddingBottom:base(90)}}>
         <div style={s.header}>
           <div style={s.headerInner}>
             <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -3851,7 +3856,7 @@ export default function PilotApp({onSwitchMode}) {
     notasFiltradas.forEach(n=>{ porCategoria[n.categoria] = (porCategoria[n.categoria]||0) + (parseFloat(n.valor)||0) })
     const categoriasOrdenadas = Object.entries(porCategoria).sort((a,b)=>b[1]-a[1])
     return (
-      <div style={{...s.wrap,paddingBottom:90}}>
+      <div style={{...s.wrap,paddingBottom:base(90)}}>
         <div style={s.header}>
           <div style={s.headerInner}>
             <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -3915,7 +3920,7 @@ export default function PilotApp({onSwitchMode}) {
   if(view==='veiculo') return <VeiculoPiloto supabase={supabase} profile={profile} veiculos={veiculosDB} theme={theme} showToast={showToast} onVoltar={()=>setView('home')} />
 
   if(view==='notas') return (
-    <div style={{...s.wrap,paddingBottom:90}}>
+    <div style={{...s.wrap,paddingBottom:base(90)}}>
       <div style={s.header}>
         <div style={s.headerInner}>
           <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -4755,7 +4760,7 @@ export default function PilotApp({onSwitchMode}) {
               assistente na tela inicial. A folga embaixo impede que ele cubra a última nota. */}
           <div style={{height:64}}/>
           <button onClick={()=>{ setNotasAba('nova'); window.scrollTo(0,0) }} aria-label="Lançar nova nota"
-            style={{position:'fixed',right:16,bottom:86,zIndex:60,width:56,height:56,borderRadius:'50%',background:'linear-gradient(135deg,#1DB46A,#138A55)',
+            style={{position:'fixed',right:direita(16),bottom:base(86),zIndex:60,width:56,height:56,borderRadius:'50%',background:'linear-gradient(135deg,#1DB46A,#138A55)',
               border:'none',boxShadow:'0 8px 20px rgba(22,160,93,0.4)',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -4815,7 +4820,7 @@ export default function PilotApp({onSwitchMode}) {
   )
 
   if(view==='incidente') return (
-    <div style={{...s.wrap,paddingBottom:90}}>
+    <div style={{...s.wrap,paddingBottom:base(90)}}>
       <div style={s.header}>
         <div style={s.headerInner}>
           <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -4921,7 +4926,7 @@ export default function PilotApp({onSwitchMode}) {
   )
 
   if(view==='tempo') return (
-    <div style={{...s.wrap,paddingBottom:90}}>
+    <div style={{...s.wrap,paddingBottom:base(90)}}>
       <div style={s.header}>
         <div style={s.headerInner}>
           <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -5353,7 +5358,7 @@ Quando: ${tempoErroDebug.quando}`}
       ['✅','Aplicação','A calda está pronta. Mantenha a agitação durante toda a aplicação.'],
     ]
     return (
-      <div style={{...s.wrap,paddingBottom:90}}>
+      <div style={{...s.wrap,paddingBottom:base(90)}}>
         <div style={s.header}>
           <div style={s.headerInner}>
             <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -5473,7 +5478,7 @@ Quando: ${tempoErroDebug.quando}`}
   }
 
   if(view==='agenda') return (
-    <div style={{...s.wrap,paddingBottom:90}}>
+    <div style={{...s.wrap,paddingBottom:base(90)}}>
       <div style={s.header}>
         <div style={s.headerInner}>
           <div style={s.logo}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c476" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span style={s.logoTxt}>Orofly<span style={s.dot}>.</span></span></div>
@@ -5565,7 +5570,7 @@ Quando: ${tempoErroDebug.quando}`}
         const fz = fazendasDB.find(fz=>fz.cliente===agendaDetalhe.cliente&&fz.nome===agendaDetalhe.fazenda)
         return (
           <div style={s.modalOverlay} onClick={()=>setAgendaDetalhe(null)}>
-            <div style={{...s.modal,paddingBottom:24,textAlign:'left'}} onClick={e=>e.stopPropagation()}>
+            <div style={{...s.modal,paddingBottom:base(24),textAlign:'left'}} onClick={e=>e.stopPropagation()}>
               <div style={s.modalTitle}>📋 {agendaDetalhe.cliente} — {agendaDetalhe.fazenda}</div>
               <div style={{fontSize:13,color:theme.textMuted,marginBottom:14}}>
                 {new Date(agendaDetalhe.data_prevista+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}
@@ -5620,7 +5625,7 @@ Quando: ${tempoErroDebug.quando}`}
       })()}
       {recusaModal && (
         <div style={s.modalOverlay} onClick={()=>setRecusaModal(null)}>
-          <div style={{...s.modal,paddingBottom:24}} onClick={e=>e.stopPropagation()}>
+          <div style={{...s.modal,paddingBottom:base(24)}} onClick={e=>e.stopPropagation()}>
             <div style={s.modalTitle}>❌ Recusar agendamento</div>
             <p style={{fontSize:13,color:theme.textMuted,marginBottom:12,lineHeight:1.5}}>{recusaModal.cliente} — {recusaModal.fazenda}. O admin vai ver o motivo que você digitar aqui.</p>
             <textarea style={{width:'100%',border:`1px solid ${theme.cardBorder2}`,borderRadius:10,padding:'10px 12px',fontSize:13,outline:'none',boxSizing:'border-box',minHeight:80,fontFamily:"'Poppins',sans-serif",resize:'vertical'}}
@@ -6817,7 +6822,7 @@ Quando: ${tempoErroDebug.quando}`}
       {/* CHECKLIST PRÉ-VOO */}
       {checklistOpen && (
         <div style={s.modalOverlay} onClick={()=>{}}>
-          <div style={{...s.modal,paddingBottom:28}} onClick={e=>e.stopPropagation()}>
+          <div style={{...s.modal,paddingBottom:base(28)}} onClick={e=>e.stopPropagation()}>
             <div style={{...s.modalTitle,marginBottom:4}}>
               ✅ Checklist Pré-Voo
               <button style={s.modalClose} onClick={()=>setChecklistOpen(false)}>✕</button>
@@ -7280,7 +7285,7 @@ Quando: ${tempoErroDebug.quando}`}
       {/* CONFIRM SOS */}
       {sosConfirm&&(
         <div style={s.modalOverlay} onClick={()=>setSosConfirm(false)}>
-          <div style={{...s.modal,paddingBottom:32}} onClick={e=>e.stopPropagation()}>
+          <div style={{...s.modal,paddingBottom:base(32)}} onClick={e=>e.stopPropagation()}>
             <div style={{...s.modalTitle,color:theme.dangerText}}>🆘 Confirmar SOS</div>
             <p style={{fontSize:15,color:theme.text,marginBottom:8,lineHeight:1.6}}>Isso vai alertar <strong>todos os administradores</strong> imediatamente com sua localização GPS.</p>
             <p style={{fontSize:13,color:'#e74c3c',marginBottom:24}}>Use apenas em caso de emergência real.</p>
@@ -7304,7 +7309,7 @@ Quando: ${tempoErroDebug.quando}`}
       {/* CONFIRM FINALIZAR */}
       {finalizeConfirm&&(
         <div style={s.modalOverlay} onClick={()=>setFinalizeConfirm(null)}>
-          <div style={{...s.modal,paddingBottom:32}} onClick={e=>e.stopPropagation()}>
+          <div style={{...s.modal,paddingBottom:base(32)}} onClick={e=>e.stopPropagation()}>
             <div style={s.modalTitle}>⚠️ Campos obrigatórios</div>
             <p style={{fontSize:14,color:theme.textMuted,marginBottom:8}}>Os seguintes campos estão incompletos:</p>
             <ul style={{paddingLeft:20,marginBottom:20}}>{finalizeConfirm.erros.map(e=><li key={e} style={{fontSize:14,color:theme.dangerText,marginBottom:4}}>{e}</li>)}</ul>
@@ -7319,7 +7324,7 @@ Quando: ${tempoErroDebug.quando}`}
       {/* MODAL CÂMERA / GALERIA */}
       {fotoPickerOpen && (
         <div style={s.modalOverlay} onClick={()=>setFotoPickerOpen(null)}>
-          <div style={{...s.modal,paddingBottom:32}} onClick={e=>e.stopPropagation()}>
+          <div style={{...s.modal,paddingBottom:base(32)}} onClick={e=>e.stopPropagation()}>
             <div style={{fontFamily:"'Poppins',sans-serif",fontSize:16,fontWeight:700,color:theme.text,marginBottom:20}}>{fotoPickerOpen.tipo==='evid'?`📎 Evidência — ${fotoPickerOpen.lbl}`:'📷 Adicionar foto'}</div>
             <div style={{display:'flex',flexDirection:'column',gap:10}}>
               <button style={{background:'#00A86B',color:'#fff',border:'none',borderRadius:20,padding:14,fontSize:15,fontFamily:"'Poppins',sans-serif",fontWeight:600,cursor:'pointer'}}
@@ -7726,7 +7731,7 @@ function Sec({title,icon,children}){return <div style={s.section}><div style={s.
 const s={
   wrap:{maxWidth:480,margin:'0 auto',minHeight:'100vh',display:'flex',flexDirection:'column',background:'#F4F7F5',fontFamily:"'Poppins',sans-serif"},
   // ── Header verde novo design ──
-  header:{background:'#00A86B',padding:'calc(env(safe-area-inset-top,0px)+14px) 18px 12px'},
+  header:{background:'#00A86B',padding:`${topo(14)} 18px 12px`},
   headerInner:{display:'flex',alignItems:'center',justifyContent:'space-between'},
   logo:{display:'flex',alignItems:'center',gap:8},
   logoTxt:{fontFamily:"'Poppins',sans-serif",fontSize:19,fontWeight:700,color:'#fff',letterSpacing:-0.5},
@@ -7750,7 +7755,7 @@ const s={
   opBar:{display:'flex',gap:8,padding:'10px 16px',background:'#fff',borderBottom:'1px solid #e8f0ec'},
   opBtn:{flex:1,padding:'10px 4px',border:'none',borderRadius:12,fontFamily:"'Poppins',sans-serif",fontSize:12,fontWeight:600,cursor:'pointer',color:'#fff'},
   // ── Body e cards ──
-  body:{padding:14,flex:1,display:'flex',flexDirection:'column',gap:10,paddingBottom:80},
+  body:{padding:14,flex:1,display:'flex',flexDirection:'column',gap:10,paddingBottom:base(80)},
   section:{background:'#fff',borderRadius:14,border:`0.5px solid ${'#dcebe3'}`,overflow:'hidden',boxShadow:'0 1px 3px rgba(0,0,0,0.04)'},
   sectionHeader:{background:'#f2f9f5',padding:'9px 14px',fontFamily:"'Poppins',sans-serif",fontSize:10,fontWeight:600,letterSpacing:1,textTransform:'uppercase',color:'#00A86B',borderBottom:`0.5px solid ${'#dcebe3'}`},
   field:{padding:'11px 14px',borderBottom:'0.5px solid #f0f5f2'},
@@ -7794,9 +7799,9 @@ const s={
   navLabelActive:{fontSize:9,color:'#00A86B',fontWeight:700,fontFamily:"'Poppins',sans-serif"},
   // ── Modals ──
   modalOverlay:{position:'fixed',inset:0,background:'rgba(0,0,0,.55)',zIndex:100,display:'flex',alignItems:'flex-end',justifyContent:'center'},
-  modal:{background:'#fff',borderRadius:'20px 20px 0 0',padding:'24px 20px 32px',width:'100%',maxWidth:480,maxHeight:'85vh',overflowY:'auto'},
+  modal:{background:'#fff',borderRadius:'20px 20px 0 0',padding:`24px 20px ${base(32)}`,width:'100%',maxWidth:480,maxHeight:'85vh',overflowY:'auto'},
   modalTitle:{fontFamily:"'Poppins',sans-serif",fontSize:18,fontWeight:700,color:'#0b1210',marginBottom:16,display:'flex',justifyContent:'space-between',alignItems:'center'},
   modalClose:{background:'none',border:'none',fontSize:22,cursor:'pointer',color:'#5c7568'},
   shareBtn:{color:'#fff',border:'none',borderRadius:14,padding:14,fontFamily:"'Poppins',sans-serif",fontSize:14,fontWeight:600,cursor:'pointer',width:'100%'},
-  toast:{position:'fixed',bottom:80,left:'50%',transform:'translateX(-50%)',background:'#0b1210',color:'#fff',padding:'12px 24px',borderRadius:100,fontSize:13,fontWeight:500,zIndex:200,whiteSpace:'nowrap',borderBottom:'3px solid #ffb020'},
+  toast:{position:'fixed',bottom:base(80),left:'50%',transform:'translateX(-50%)',background:'#0b1210',color:'#fff',padding:'12px 24px',borderRadius:100,fontSize:13,fontWeight:500,zIndex:200,whiteSpace:'nowrap',borderBottom:'3px solid #ffb020'},
 }

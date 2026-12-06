@@ -17,6 +17,8 @@ import { comprimirImagem, urlParaDataUrl } from '../lib/imagem'
 import { NOVIDADES } from '../lib/changelog'
 import ImageAnnotator from '../components/ImageAnnotator'
 import { urlAssinada, esquecerUrl } from '../lib/storageUrl'
+import { useBarraDeStatus } from '../components/BarraDeStatusIphone'
+import { topo, base, esquerda, direita, bordas, alturaMax } from '../lib/areaSegura'
 import { agregarConsolidado } from '../lib/consolidado'
 
 // Campos do modal de edição que representam número. Alguns são `numeric` no banco
@@ -173,6 +175,8 @@ function MultiSelectDropdown({ label, options, selected, onChange }) {
 
 export default function AdminPanel({ onSwitchMode }) {
   const { theme, adminPalette, setAdminPalette, paletteList } = useTheme()
+  // iPhone: a faixa atrás da hora/bateria com a cor da barra de cima (no celular ela é theme.text)
+  useBarraDeStatus(theme.text)
   const { profile, signOut, refreshProfile } = useAuth()
   const [confirmSair, setConfirmSair] = useState(false)
   const sairComConfirmacao = () => setConfirmSair(true)
@@ -2026,8 +2030,8 @@ export default function AdminPanel({ onSwitchMode }) {
     }
 
     return (
-      <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-        <div style={{ background: theme.card, borderRadius: 20, width: '100%', maxWidth: 1100, maxHeight: '92vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(11,18,16,0.55)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={onClose}>
+        <div style={{ background: theme.card, borderRadius: 20, width: '100%', maxWidth: 1100, maxHeight: alturaMax(92), display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
           <div style={{ padding: '20px 24px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 6 }}>
               <div>
@@ -2337,14 +2341,14 @@ export default function AdminPanel({ onSwitchMode }) {
     <div style={{ display:'flex', minHeight:'100vh', background:theme.bg, fontFamily:"'DM Sans',sans-serif" }}>
 
       {!isMobile && (
-        <aside style={{ width:240, background:`linear-gradient(180deg,${theme.text} 0%,#0B1120 100%)`, display:'flex', flexDirection:'column', position:'sticky', top:0, height:'100vh', flexShrink:0, overflowY:'auto' }}>
+        <aside style={{ width:'calc(240px + env(safe-area-inset-left, 0px))', paddingLeft:esquerda(0), paddingBottom:base(0), background:`linear-gradient(180deg,${theme.text} 0%,#0B1120 100%)`, display:'flex', flexDirection:'column', position:'sticky', top:0, height:'100vh', flexShrink:0, overflowY:'auto' }}>
           <NavContent />
         </aside>
       )}
 
       {isMobile && sidebarOpen && (
         <div style={{ position:'fixed', inset:0, zIndex:200, display:'flex' }}>
-          <div style={{ width:260, background:theme.text, display:'flex', flexDirection:'column', overflowY:'auto' }}><NavContent /></div>
+          <div style={{ width:260, background:theme.text, display:'flex', flexDirection:'column', overflowY:'auto', paddingTop:topo(0), paddingBottom:base(0) }}><NavContent /></div>
           <div style={{ flex:1, background:'rgba(0,0,0,.5)' }} onClick={() => setSidebarOpen(false)} />
         </div>
       )}
@@ -2352,7 +2356,7 @@ export default function AdminPanel({ onSwitchMode }) {
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
 
         {isMobile && (
-          <div style={{ background:theme.text, padding:'11px 14px', display:'flex', alignItems:'center', justifyContent:'space-between', position:'sticky', top:0, zIndex:100 }}>
+          <div style={{ background:theme.text, padding:`${topo(11)} ${direita(14)} 11px ${esquerda(14)}`, display:'flex', alignItems:'center', justifyContent:'space-between', position:'sticky', top:0, zIndex:100 }}>
             <div style={{ display:'flex', alignItems:'center', gap:8 }}>
               <button style={{ background:'transparent', border:'none', color:theme.textFaint2, fontSize:22, cursor:'pointer' }} onClick={() => setSidebarOpen(true)}>☰</button>
               <span style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, color:'#fff' }}>Orofly<span style={{ color:'#D97706' }}>.</span></span>
@@ -2372,7 +2376,7 @@ export default function AdminPanel({ onSwitchMode }) {
           </div>
         )}
 
-        <main style={{ flex:1, overflow:'auto', padding: isMobile?'12px':'28px 32px' }}>
+        <main style={{ flex:1, overflow:'auto', padding: isMobile ? `12px 12px ${base(12)}` : `28px ${direita(32)} ${base(28)} 32px` }}>
 
           {/* ===== RELATÓRIOS ===== */}
           {tab === 'relatorios' && (
@@ -3734,8 +3738,8 @@ export default function AdminPanel({ onSwitchMode }) {
 
           {/* RESUMO RÁPIDO — clicou num ponto do mapa */}
           {mapaResumo && (
-            <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setMapaResumo(null)}>
-              <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:420,maxHeight:'85vh',overflowY:'auto',padding:22}} onClick={e=>e.stopPropagation()}>
+            <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setMapaResumo(null)}>
+              <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:420,maxHeight: alturaMax(85),overflowY:'auto',padding:22}} onClick={e=>e.stopPropagation()}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:4}}>
                   <div>
                     <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700}}>{mapaResumo.cliente||'—'} — {mapaResumo.fazenda||'—'}</div>
@@ -4032,7 +4036,7 @@ export default function AdminPanel({ onSwitchMode }) {
                       )}
 
                       {veiculoModal && (
-                        <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setVeiculoModal(null)}>
+                        <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setVeiculoModal(null)}>
                           <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22}} onClick={e=>e.stopPropagation()}>
                             <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>{veiculoModal==='novo'?'🚗 Novo Veículo':'✏️ Editar Veículo'}</div>
                             <div style={{display:'flex',flexDirection:'column',gap:10}}>
@@ -4425,7 +4429,7 @@ export default function AdminPanel({ onSwitchMode }) {
 
                 {/* MODAL DRONE */}
                 {culturaModal && (
-                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:300,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}
+                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:300,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(20)}}
                     onClick={()=>!invSaving && setCulturaModal(null)}>
                     <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:400,padding:22}} onClick={e=>e.stopPropagation()}>
                       <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>
@@ -4461,8 +4465,8 @@ export default function AdminPanel({ onSwitchMode }) {
                 )}
 
                 {droneModal && (
-                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
-                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight:'90vh',overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
+                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}}>
+                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight: alturaMax(90),overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
                       <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>
                         {droneModal==='novo'?'🚁 Novo Drone':'✏️ Editar Drone'}
                       </div>
@@ -4527,8 +4531,8 @@ export default function AdminPanel({ onSwitchMode }) {
 
                 {/* MODAL PRODUTO */}
                 {produtoModal && (
-                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
-                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight:'90vh',overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
+                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}}>
+                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight: alturaMax(90),overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
                       <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>
                         {produtoModal==='novo'?'🧪 Novo Produto':'✏️ Editar Produto'}
                       </div>
@@ -5192,8 +5196,8 @@ export default function AdminPanel({ onSwitchMode }) {
 
                 {/* ── HISTÓRICO DE CICLOS (modal) ── */}
                 {fzHistoricoModal && (
-                  <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setFzHistoricoModal(null)}>
-                    <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:400,padding:22,maxHeight:'80vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+                  <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setFzHistoricoModal(null)}>
+                    <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:400,padding:22,maxHeight: alturaMax(80),overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
                       <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:2}}>📜 Ciclos de {fzHistoricoModal.nome}</div>
                       <div style={{fontSize:11.5,color:theme.textMuted,marginBottom:16}}>Cada "Zerar" fecha um ciclo e começa outro — os voos de todos eles continuam em Relatórios.</div>
                       <div style={{display:'flex',flexDirection:'column',gap:8}}>
@@ -5238,9 +5242,9 @@ export default function AdminPanel({ onSwitchMode }) {
                     return talhoesDoVoo.length===0 || talhoesDoVoo.some(n=>talhoesSelAtual.includes(n))
                   }).length : null
                   return (
-                  <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,.7)',zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:14}}
+                  <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,.7)',zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(14)}}
                     onClick={()=>!relatorioPeriodoLoading && setRelatorioPeriodoFz(null)}>
-                    <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,padding:20,maxHeight:'92vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+                    <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,padding:20,maxHeight:alturaMax(92),overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:4}}>
                         <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700}}>📄 Relatório do Período</div>
                         <button style={{background:theme.bg,color:theme.textMuted,border:'none',borderRadius:14,padding:'5px 10px',fontSize:12,cursor:'pointer'}}
@@ -5629,8 +5633,8 @@ export default function AdminPanel({ onSwitchMode }) {
 
                     {/* MODAL NOVA FAZENDA */}
                     {fzModal && (
-                      <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setFzModal(false)}>
-                        <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22,maxHeight:'90vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+                      <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setFzModal(false)}>
+                        <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22,maxHeight: alturaMax(90),overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
                           <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>{fzEditId?'🌾 Editar Fazenda':'🌾 Nova Fazenda'}</div>
                           <div style={{display:'flex',flexDirection:'column',gap:12}}>
                             <div>
@@ -5809,8 +5813,8 @@ export default function AdminPanel({ onSwitchMode }) {
                     )}
                     {mapaViewerFazenda && <MapaFazendaViewer supabase={supabase} fazenda={mapaViewerFazenda} onClose={()=>setMapaViewerFazenda(null)}/>}
                     {docsViewerFazenda && (
-                      <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setDocsViewerFazenda(null)}>
-                        <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,padding:18,maxHeight:'90vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+                      <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setDocsViewerFazenda(null)}>
+                        <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,padding:18,maxHeight: alturaMax(90),overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
                           <div style={{display:'flex',alignItems:'center',marginBottom:2}}>
                             <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,flex:1}}>📎 {docsViewerFazenda.nome}</div>
                             <button style={{background:'none',border:'none',fontSize:18,cursor:'pointer',color:theme.textMuted}} onClick={()=>setDocsViewerFazenda(null)}>✕</button>
@@ -5827,8 +5831,8 @@ export default function AdminPanel({ onSwitchMode }) {
                       const rotulo = {fontSize:10,fontWeight:700,color:theme.textMuted,letterSpacing:.5,marginBottom:4}
                       const clientesOpc = invClientes.filter(c=>c.ativo).map(c=>c.nome)
                       return (
-                        <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>{ if(!fzClonando) setFzClone(null) }}>
-                          <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22,maxHeight:'90vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+                        <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>{ if(!fzClonando) setFzClone(null) }}>
+                          <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22,maxHeight: alturaMax(90),overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
                             <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:6}}>⧉ Clonar fazenda</div>
                             <div style={{fontSize:12,color:theme.textMuted,marginBottom:14,lineHeight:1.45}}>Cria outra fazenda igual a <b>{fzClone.origem.nome}</b> — talhões, mapa, documentos e padrões — pra lançar com outra operação. O progresso da nova começa do zero; a original não muda.</div>
                             <div style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -6426,8 +6430,8 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
                 {/* MODAL CLIENTE — apagado sem querer em 21/09/2026 (v5.2, refação da aba Equipes),
                     que deixou um ")}" solto na tela e o "+ Novo Cliente" sem abrir nada. */}
                 {clienteModal && (
-                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
-                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight:'90vh',overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
+                  <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}}>
+                    <div style={{background:theme.card,borderRadius:16,width:'100%',maxWidth:460,maxHeight: alturaMax(90),overflowY:'auto',padding:24}} onClick={e=>e.stopPropagation()}>
                       <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700,marginBottom:16}}>
                         {clienteModal==='novo'?'🏢 Novo Cliente':'✏️ Editar Cliente'}
                       </div>
@@ -7955,7 +7959,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
 
               {/* MODAL CRIAR USUÁRIO */}
               {novoUsuarioModalAberto && (
-                <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setNovoUsuarioModalAberto(false)}>
+                <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setNovoUsuarioModalAberto(false)}>
                   <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:380,padding:22}} onClick={e=>e.stopPropagation()}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16}}>
                       <div style={{ fontFamily:"'Syne',sans-serif", fontSize:16, fontWeight:700 }}>+ Novo usuário</div>
@@ -8840,8 +8844,8 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
           return { id:fz.id, nome:fz.nome, cliente:fz.cliente, pct, conflito, conflitoLabel: conflito ? [...outrosPilotos, ...outrosTimes.map(n=>`time ${n}`)].join(', ') : '' }
         })
         return (
-          <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onClick={()=>setPilotoFazendasModal(null)}>
-            <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,maxHeight:'85vh',overflowY:'auto',padding:22}} onClick={e=>e.stopPropagation()}>
+          <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.55)',zIndex:1500,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(16)}} onClick={()=>setPilotoFazendasModal(null)}>
+            <div style={{background:theme.card,borderRadius:20,width:'100%',maxWidth:460,maxHeight: alturaMax(85),overflowY:'auto',padding:22}} onClick={e=>e.stopPropagation()}>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:4}}>
                 <div style={{fontFamily:"'Syne',sans-serif",fontSize:16,fontWeight:700}}>📍 Fazendas de {pilotoFazendasModal.nome}</div>
                 <button style={{background:'none',border:'none',fontSize:18,color:theme.textFaint2,cursor:'pointer'}} onClick={()=>setPilotoFazendasModal(null)}>✕</button>
@@ -8879,8 +8883,8 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
 
       {/* MODAL EDITAR */}
       {editModal && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems: isMobile?'flex-end':'center', justifyContent:'center', padding: isMobile?0:24 }}>
-          <div style={{ background:theme.card, borderRadius: isMobile?'20px 20px 0 0':16, width:'100%', maxWidth: isMobile?'100%':920, maxHeight: isMobile?'95vh':'90vh', display:'flex', flexDirection:'column' }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems: isMobile?'flex-end':'center', justifyContent:'center', padding: isMobile?0:bordas(24) }}>
+          <div style={{ background:theme.card, borderRadius: isMobile?'20px 20px 0 0':16, width:'100%', maxWidth: isMobile?'100%':920, maxHeight: isMobile?alturaMax(95):alturaMax(90), display:'flex', flexDirection:'column', paddingBottom: isMobile?base(0):0 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'15px 20px', borderBottom:`1px solid ${theme.divider}`, flexShrink:0 }}>
               <span style={{ fontFamily:"'Syne',sans-serif", fontSize:16, fontWeight:700 }}>✏️ Editar Relatório</span>
               <button style={{ background:'none', border:'none', fontSize:22, cursor:'pointer', color:theme.textMuted }} onClick={resetEdit}>✕</button>
@@ -9259,7 +9263,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
       {showNotifs && (
         <>
           <div style={{ position:'fixed', inset:0, zIndex:490 }} onClick={fecharNotificacoes} />
-          <div style={{ position:'fixed', top:isMobile?58:20, right:isMobile?10:20, left:isMobile?10:'auto', width:isMobile?'auto':360, maxHeight:460, overflowY:'auto', background:theme.card, borderRadius:16, boxShadow:'0 12px 40px rgba(0,0,0,.25)', zIndex:500, border:`1px solid ${theme.cardBorder2}` }}>
+          <div style={{ position:'fixed', top:topo(isMobile?58:20), right:direita(isMobile?10:20), left:isMobile?esquerda(10):'auto', width:isMobile?'auto':360, maxHeight:460, overflowY:'auto', background:theme.card, borderRadius:16, boxShadow:'0 12px 40px rgba(0,0,0,.25)', zIndex:500, border:`1px solid ${theme.cardBorder2}` }}>
             <div style={{ padding:'14px 16px', borderBottom:`1px solid ${theme.divider}`, display:'flex', justifyContent:'space-between', alignItems:'center', position:'sticky', top:0, background:theme.card, borderRadius:'16px 16px 0 0' }}>
               <div style={{ fontFamily:"'Syne',sans-serif", fontWeight:700, fontSize:14 }}>🔔 Notificações</div>
               <button onClick={fecharNotificacoes} style={{ background:'transparent', border:'none', fontSize:16, cursor:'pointer', color:theme.textFaint2 }}>✕</button>
@@ -9284,7 +9288,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
       )}
 
       {confirmSair && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }}>
           <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:380, padding:24 }}>
             <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:10 }}>Sair da conta?</div>
             <p style={{ fontSize:14, marginBottom:18, color:theme.textMuted }}>Você vai precisar entrar de novo com seu e-mail e senha.</p>
@@ -9306,8 +9310,8 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
         const alternar = id => setEscolhaDias(e => { const m = new Set(e.marcados); if (m.has(id)) m.delete(id); else m.add(id); return { ...e, marcados: m } })
         const nomeTipo = tipo === 'nardini' ? 'Formulário Nardini' : tipo === 'word' ? 'Word' : 'PDF Cliente'
         return (
-          <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }} onClick={() => setEscolhaDias(null)}>
-            <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:480, padding:24, maxHeight:'90vh', overflowY:'auto' }} onClick={e => e.stopPropagation()}>
+          <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }} onClick={() => setEscolhaDias(null)}>
+            <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:480, padding:24, maxHeight: alturaMax(90), overflowY:'auto' }} onClick={e => e.stopPropagation()}>
               <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:6 }}>📅 Somar dias no mesmo {nomeTipo}?</div>
               <div style={{ fontSize:12.5, color:theme.textMuted, marginBottom:12, lineHeight:1.5 }}>
                 Este talhão tem outros voos. Marque os que entram: as áreas somam talhão a talhão, do início do primeiro ao fim do último.
@@ -9346,7 +9350,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
       })()}
 
       {confirmDelete && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }}>
           <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:380, padding:24 }}>
             <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:10 }}>🗑️ Confirmar exclusão</div>
             <p style={{ fontSize:14, marginBottom:6 }}>Deletar relatório de <strong>{confirmDelete.cliente}</strong>?</p>
@@ -9360,7 +9364,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
       )}
 
       {confirmDeleteDespesa && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }}>
           <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:380, padding:24 }}>
             <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:10 }}>🗑️ Confirmar exclusão</div>
             <p style={{ fontSize:14, marginBottom:6 }}>Deletar despesa de <strong>{confirmDeleteDespesa.categoria} — R$ {parseFloat(confirmDeleteDespesa.valor).toFixed(2)}</strong>?</p>
@@ -9373,7 +9377,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
         </div>
       )}
 
-      {toast && <div style={{ position:'fixed', bottom:24, left:'50%', transform:'translateX(-50%)', background: toast.type==='error'?theme.dangerText:theme.text, color:'#fff', padding:'12px 24px', borderRadius:100, fontSize:13, fontWeight:500, zIndex:400, whiteSpace:'nowrap', borderBottom:'3px solid #D97706', boxShadow:'0 4px 20px rgba(0,0,0,.2)' }}>{toast.msg}</div>}
+      {toast && <div style={{ position:'fixed', bottom:base(24), left:'50%', transform:'translateX(-50%)', background: toast.type==='error'?theme.dangerText:theme.text, color:'#fff', padding:'12px 24px', borderRadius:100, fontSize:13, fontWeight:500, zIndex:400, whiteSpace:'nowrap', borderBottom:'3px solid #D97706', boxShadow:'0 4px 20px rgba(0,0,0,.2)' }}>{toast.msg}</div>}
       {showPerfil && <ProfileModal profile={profile} onClose={()=>setShowPerfil(false)} onSaved={async()=>{await refreshProfile();setShowPerfil(false);showToast('✅ Perfil atualizado!')}}/>}
     </div>
   )
@@ -9678,8 +9682,8 @@ function TelaArquivos({ lista, loading, erro, filtroCategoria, setFiltroCategori
       )}
 
       {preview && (
-        <div onClick={() => setPreview(null)} style={{ position:'fixed', inset:0, background:'rgba(11,18,16,0.75)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background:theme.card, borderRadius:16, maxWidth:640, width:'100%', maxHeight:'88vh', overflow:'auto', padding:18 }}>
+        <div onClick={() => setPreview(null)} style={{ position:'fixed', inset:0, background:'rgba(11,18,16,0.75)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }}>
+          <div onClick={e => e.stopPropagation()} style={{ background:theme.card, borderRadius:16, maxWidth:640, width:'100%', maxHeight: alturaMax(88), overflow:'auto', padding:18 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12, gap:10 }}>
               <div style={{ fontWeight:700, fontSize:14, color:theme.text, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{preview.item?.nome}</div>
               <button onClick={() => setPreview(null)} style={{ background:'none', border:'none', fontSize:20, cursor:'pointer', color:theme.textMuted, flexShrink:0 }}>×</button>
@@ -10074,8 +10078,8 @@ function TemplateEditorModal({ template, onClose, onSalvar, invClientes, isMobil
   ]
 
   return (
-    <div style={{ position:'fixed', inset:0, background:'rgba(11,18,16,0.5)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:14 }} onClick={onClose}>
-      <div style={{ background:theme.card, borderRadius:16, maxWidth:920, width:'100%', maxHeight:'92vh', overflowY:'auto', padding:isMobile?16:24 }} onClick={e=>e.stopPropagation()}>
+    <div style={{ position:'fixed', inset:0, background:'rgba(11,18,16,0.5)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(14) }} onClick={onClose}>
+      <div style={{ background:theme.card, borderRadius:16, maxWidth:920, width:'100%', maxHeight: alturaMax(92), overflowY:'auto', padding:isMobile?16:24 }} onClick={e=>e.stopPropagation()}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
           <div style={{ fontFamily:"'Syne',sans-serif", fontSize:18, fontWeight:700, color:theme.text }}>{template.id?'Editar Template':'Novo Template'}</div>
           <button onClick={onClose} style={{ background:'none', border:'none', fontSize:22, cursor:'pointer', color:theme.textMuted }}>×</button>
@@ -10446,7 +10450,7 @@ function FotoLightbox({ supabase, path, bucket, onClose }) {
   }
 
   return (
-    <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.85)',zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:24}} onClick={onClose}>
+    <div style={{position:'fixed',inset:0,background:'rgba(11,18,16,0.85)',zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:bordas(24)}} onClick={onClose}>
       <div style={{maxWidth:500,width:'100%'}} onClick={e=>e.stopPropagation()}>
         <div style={{display:'flex',justifyContent:'flex-end',marginBottom:8}}>
           <button style={{background:'rgba(255,255,255,0.15)',color:'#fff',border:'none',borderRadius:20,width:32,height:32,cursor:'pointer',fontSize:16}} onClick={onClose}>✕</button>

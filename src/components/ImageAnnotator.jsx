@@ -1,5 +1,7 @@
 import { useRef, useEffect, useState } from 'react'
 import { hslParaHex, matizDaCor, CORES_ATALHO, GRADIENTE_MATIZ } from '../lib/cores'
+import { topo, base, esquerda, direita } from '../lib/areaSegura'
+import { useBarraDeStatus } from './BarraDeStatusIphone'
 
 // Editor de foto — modal fullscreen com canvas HTML5, com dois modos: marcação (lápis, pra
 // circular/riscar algo direto na imagem) e corte (recorte livre arrastando os cantos). Usado
@@ -24,6 +26,7 @@ const MIN_CORTE = 40 // px CSS — tamanho mínimo da área de corte, evita cola
 // `src`: data URL ou URL da foto original. `onSave(blob)`: chamado com o JPEG final (já
 // comprimido) quando o piloto confirma. `onCancel()`: fecha sem salvar.
 export default function ImageAnnotator({ src, onSave, onCancel }) {
+  useBarraDeStatus('#111')
   const canvasRef = useRef(null)
   const ultimoPontoRef = useRef(null)
   const cropDragRef = useRef(null)
@@ -341,7 +344,7 @@ export default function ImageAnnotator({ src, onSave, onCancel }) {
 
   return (
     <div style={{ position:'fixed', inset:0, zIndex:500, background:'#000', display:'flex', flexDirection:'column' }}>
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'calc(env(safe-area-inset-top,0px)+10px) 14px 10px', background:'#111' }}>
+      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:`${topo(10)} ${direita(14)} 10px ${esquerda(14)}`, background:'#111' }}>
         <span style={{ color:'#fff', fontSize:14, fontWeight:700, fontFamily:"'Poppins',sans-serif" }}>✏️ Editar foto</span>
         <button onClick={onCancel} style={{ background:'rgba(255,255,255,.15)', border:'none', color:'#fff', borderRadius:16, padding:'6px 12px', fontSize:12, cursor:'pointer' }}>Cancelar</button>
       </div>
@@ -409,7 +412,7 @@ export default function ImageAnnotator({ src, onSave, onCancel }) {
         </div>
       </div>
 
-      <div style={{ background:'#111', padding:'10px 14px calc(env(safe-area-inset-bottom,0px)+10px)', display:'flex', flexDirection:'column', gap:10 }}>
+      <div style={{ background:'#111', padding:`10px ${direita(14)} ${base(10)} ${esquerda(14)}`, display:'flex', flexDirection:'column', gap:10 }}>
         <div style={{ display:'flex', gap:8, justifyContent:'center' }}>
           <button onClick={cancelarCorte} disabled={modo==='desenho'}
             style={{ flex:1, maxWidth:160, background: modo==='desenho'?'#00A86B':'rgba(255,255,255,.15)', color:'#fff', border:'none', borderRadius:14, padding:'9px 12px', fontSize:12.5, fontWeight:600, cursor:'pointer' }}>

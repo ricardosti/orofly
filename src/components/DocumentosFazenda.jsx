@@ -6,6 +6,8 @@ import * as pdfjsLib from 'pdfjs-dist'
 import { useTheme } from '../lib/theme'
 import { categoriaDoc, CATEGORIAS_DOC, ehPdf, tamanhoLegivel, abrirDocumento, caminhosNoAparelho, guardarDocumentosDaFazenda } from '../lib/documentosFazenda'
 import { salvarOuCompartilharBlob } from '../lib/nativeShare'
+import { esquerda, direita } from '../lib/areaSegura'
+import { PedidoBarraDeStatus } from './BarraDeStatusIphone'
 
 // Mesmo worker do mapa da fazenda (lib/geopdf): arquivo estático da pasta public/.
 pdfjsLib.GlobalWorkerOptions.workerSrc = `${process.env.PUBLIC_URL || ''}/pdf.worker.min.mjs`
@@ -114,7 +116,8 @@ function VisualizadorDocumento({ supabase, doc, onClose, onGuardado }) {
   const [, icone, rotulo] = categoriaDoc(doc.categoria)
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: '#111', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', paddingTop: 'max(12px, env(safe-area-inset-top))', background: '#1b1b1b', color: '#fff' }}>
+      <PedidoBarraDeStatus cor="#1b1b1b" />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', paddingTop: 'max(12px, env(safe-area-inset-top))', paddingLeft: esquerda(14), paddingRight: direita(14), background: '#1b1b1b', color: '#fff' }}>
         <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: '0 6px 0 0' }}>←</button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{icone} {doc.nome}</div>

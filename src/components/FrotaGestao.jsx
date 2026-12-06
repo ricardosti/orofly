@@ -7,6 +7,7 @@ import {
   situacaoBateria, alertasDaFrota, ROTULO_RESULTADO, precoMedioCombustivel,
 } from '../lib/frota'
 import { salvarOuCompartilharBlob } from '../lib/nativeShare'
+import { bordas, alturaMax } from '../lib/areaSegura'
 
 // Gestão → Frota. Os ativos que levam o drone até a fazenda: caminhonetes, motos, geradores
 // (horímetro) e baterias (ciclos). Contas em lib/frota.js. Tabelas: veiculos (cadastro ampliado),
@@ -640,8 +641,8 @@ function Formulario({ ui, modal, fechar, d, porId, gravar, salvo, supabase, show
   const grid = { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: 10 }
   const secao = t => <div style={{ gridColumn: '1 / -1', fontSize: 11.5, fontWeight: 800, color: '#059669', marginTop: 6 }}>{t}</div>
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={fechar}>
-      <div style={{ background: theme.card, borderRadius: 16, width: '100%', maxWidth: 760, maxHeight: '90vh', overflow: 'auto', padding: 20 }} onClick={e => e.stopPropagation()}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: bordas(16) }} onClick={fechar}>
+      <div style={{ background: theme.card, borderRadius: 16, width: '100%', maxWidth: 760, maxHeight: alturaMax(90), overflow: 'auto', padding: 20 }} onClick={e => e.stopPropagation()}>
         <div style={{ fontFamily: "'Syne',sans-serif", fontSize: 17, fontWeight: 700, color: theme.text, marginBottom: 12 }}>{titulos[modal.tipo]}</div>
         <div style={grid}>
           {modal.tipo === 'veiculo' && <>
