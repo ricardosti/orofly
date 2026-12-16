@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.5',
+    data: '2026-12-16',
+    itens: [
+      { tipo: 'novo', titulo: 'WhatsApp no Editar e no celular', ir: 'relatorios',
+        texto: 'O texto do WhatsApp do relatório agora sai também pelo painel no celular: botão 📲 WhatsApp no cartão do relatório e na tela Editar — este já com o que foi mudado, mesmo antes de salvar (mudou o horário, manda de novo). Antes só existia no menu ⋯ da tabela, no computador. No iPhone vai só o texto, porque lá o WhatsApp não aceita texto e foto juntos; o mapa sai pelo Baixar da tela Editar. Pedido do Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.4',
     data: '2026-12-05',
     itens: [

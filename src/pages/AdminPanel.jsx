@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { useAdminTheme as useTheme } from '../lib/theme'
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { supabase } from '../lib/supabase'
@@ -23,7 +24,7 @@ import { agregarConsolidado } from '../lib/consolidado'
 
 // Campos do modal de edição que representam número. Alguns são `numeric` no banco
 // (area_feita, area_deduzida) e outros `text` (area_ha, bordadura) — a normalização de
-// vírgula decimal em salvarEdicao vale pros dois, por motivos diferentes: nos numeric a
+// vírgula decimal em camposDaEdicao vale pros dois, por motivos diferentes: nos numeric a
 // vírgula quebra o INSERT; nos text ela passa e o parseFloat trunca depois.
 // Um voo Finalizado Parcial já aplicou área de verdade — ficar de fora do consolidado
 // escondia hectare trabalhado e fazia o avanço da fazenda parecer menor do que é.
@@ -45,6 +46,32 @@ const CAMPOS_NUMERICOS_EDICAO = [
   'area_ha', 'area_feita', 'bordadura', 'area_deduzida', 'area_nao_aplicada',
   'vazao_i', 'vazao_f', 'altura', 'velocidade_drone', 'faixa_aplicacao',
 ]
+
+// Os campos da tela Editar do jeito que vão pro banco. O Salvar e o WhatsApp da própria tela
+// usam esta mesma função, pra o texto sair igual ao que fica gravado.
+function camposDaEdicao(editModal) {
+  // _linhas/_linhasMexidas são do editor de talhões (não vão pro banco): o que ele mudou já
+  // está nos campos (localizacao, area_feita, bordadura e os detalhes por talhão).
+  const { id, created_at, updated_at, _linhas, _linhasMexidas, ...campos } = editModal
+  // Linha de produto adicionada e deixada em branco não vai pro banco — senão o PDF
+  // imprime uma linha vazia na tabela de produtos.
+  if (Array.isArray(campos.produtos)) {
+    campos.produtos = campos.produtos.map(p => String(p||'').trim()).filter(Boolean)
+  }
+  // Vírgula decimal: quem digita "12,06" quebrava o salvamento com
+  // `invalid input syntax for type numeric` nos campos que são numeric no banco
+  // (area_feita, area_deduzida). Nos que são text (area_ha, bordadura) era pior — salvava
+  // e o parseFloat depois lia 12, perdendo os centavos sem erro nenhum. Normaliza os dois.
+  CAMPOS_NUMERICOS_EDICAO.forEach(k => {
+    if (campos[k] == null) return
+    const txt = String(campos[k]).trim()
+    if (txt === '') { campos[k] = null; return }
+    const norm = txt.replace(/\./g, '').replace(',', '.')
+    const n = parseFloat(/,/.test(txt) ? norm : txt)
+    campos[k] = isNaN(n) ? null : String(n)
+  })
+  return campos
+}
 import ImportarFazendasModal from '../components/ImportarFazendasModal'
 import { CATEGORIA_DESPESA_OPTS, CATEGORIA_LEGADA, CATEGORIA_ICON, iconeCategoria, descreverCombustivel, valoresPorCombustivel } from '../lib/categoriasDespesa'
 import { dataLocal, fmtData } from '../lib/datas'
@@ -1333,26 +1360,8 @@ export default function AdminPanel({ onSwitchMode }) {
         obsUrls[i] = path
       }
     }
-    // _linhas/_linhasMexidas são do editor de talhões (não vão pro banco): o que ele mudou já
-    // está nos campos (localizacao, area_feita, bordadura e os detalhes por talhão).
-    const { id, created_at, updated_at, _linhas, _linhasMexidas, ...campos } = editModal
-    // Linha de produto adicionada e deixada em branco não vai pro banco — senão o PDF
-    // imprime uma linha vazia na tabela de produtos.
-    if (Array.isArray(campos.produtos)) {
-      campos.produtos = campos.produtos.map(p => String(p||'').trim()).filter(Boolean)
-    }
-    // Vírgula decimal: quem digita "12,06" quebrava o salvamento com
-    // `invalid input syntax for type numeric` nos campos que são numeric no banco
-    // (area_feita, area_deduzida). Nos que são text (area_ha, bordadura) era pior — salvava
-    // e o parseFloat depois lia 12, perdendo os centavos sem erro nenhum. Normaliza os dois.
-    CAMPOS_NUMERICOS_EDICAO.forEach(k => {
-      if (campos[k] == null) return
-      const txt = String(campos[k]).trim()
-      if (txt === '') { campos[k] = null; return }
-      const norm = txt.replace(/\./g, '').replace(',', '.')
-      const n = parseFloat(/,/.test(txt) ? norm : txt)
-      campos[k] = isNaN(n) ? null : String(n)
-    })
+    const id = editModal.id
+    const campos = camposDaEdicao(editModal)
     const { error } = await supabase.from('relatorios').update({ ...campos, foto_mapa_url: fotoMapaUrl, obs_fotos_urls: obsUrls }).eq('id', id)
     if (error) { showToast('Erro: ' + error.message, 'error'); setSaving(false); return }
     registrar('relatorio_editado', [campos.fazenda, campos.localizacao].filter(Boolean).join(' · '),
@@ -1489,7 +1498,9 @@ export default function AdminPanel({ onSwitchMode }) {
   // Tenta anexar a foto do mapa de pós-aplicação junto do texto. Só funciona de verdade no
   // app Android empacotado ou em navegador mobile com Web Share API de arquivos — desktop
   // não tem como anexar arquivo num link wa.me, cai só no texto (limitação do WhatsApp Web).
-  async function enviarWhatsApp(rel) {
+  // `arquivoMapa`: foto do mapa trocada na tela Editar e ainda não salva — vai ela, sem subir
+  // pro Storage antes (quem grava é o Salvar).
+  async function enviarWhatsApp(rel, { arquivoMapa = null } = {}) {
     // Se existir um template personalizado (por cliente ou padrão global) com config de
     // WhatsApp, usa a config dele; senão usa o DEFAULT_WHATSAPP_CONFIG (o padrão novo, com
     // quebra por talhão) — montarTextoWhatsapp já cai nesse default quando `tpl` é null.
@@ -1503,8 +1514,14 @@ export default function AdminPanel({ onSwitchMode }) {
       console.warn('Falha ao resolver template de WhatsApp, usando config padrão:', e)
       texto = montarTextoWhatsapp({ ...rel, id_fazenda: fz?.id_fazenda }, null, { talhoesCatalogo })
     }
+    // No iPhone vai só o texto: o WhatsApp de lá não aceita texto e foto juntos — chega um dos
+    // dois, e às vezes só a foto (relatos com o mesmo plugin de compartilhar, 2023 em diante).
+    // O texto é o que importa; o mapa sai pelo Baixar da tela Editar. E não baixa a foto à toa.
+    const ehIphone = Capacitor.getPlatform() === 'ios' || /iPhone|iPad|iPod/.test(navigator.userAgent)
     let file = null
-    if (rel.foto_mapa_url) {
+    if (!ehIphone && arquivoMapa) {
+      file = new File([arquivoMapa], 'mapa.jpg', { type: arquivoMapa.type || 'image/jpeg' })
+    } else if (!ehIphone && rel.foto_mapa_url) {
       try {
         const signedUrl = await urlAssinada(supabase, rel.foto_mapa_url)
         if (signedUrl) {
@@ -1514,6 +1531,8 @@ export default function AdminPanel({ onSwitchMode }) {
         }
       } catch (e) { console.error('Erro ao buscar foto do mapa:', e) }
     }
+    registrar('whatsapp_enviado', [rel.fazenda, rel.localizacao].filter(Boolean).join(' · '),
+      { cliente: rel.cliente, meta: { com_mapa: !!file, relatorio_id: rel.id, pelo_painel: true } })
     await compartilharNativo({ text: texto, file, filename: 'mapa.jpg', webFallbackUrl: 'https://wa.me/?text=' + encodeURIComponent(texto) })
   }
 
@@ -2502,6 +2521,7 @@ export default function AdminPanel({ onSwitchMode }) {
                             <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom: (rel.kml_arquivos?.length > 0) ? 10 : 0 }}>
                               <button style={sG.actBtn('#2f6fed')} onClick={e => { e.stopPropagation(); setEditModal({...rel}) }}>✏️ Editar</button>
                               <button style={sG.actBtn('#047857')} onClick={e => { e.stopPropagation(); abrirMonitoramentoDoVoo(rel) }}>🌡️ Clima</button>
+                              <button style={sG.actBtn('#128C7E')} onClick={e => { e.stopPropagation(); enviarWhatsApp(rel) }}>📲 WhatsApp</button>
                               <button style={sG.actBtn('#059669')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'cliente') }}>🟢 Cliente</button>
                               <button style={sG.actBtn('#1a5fa5')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'word') }}>📝 Word</button>
                               {ehClienteNardini(rel.cliente) && <button style={sG.actBtn('#111111')} onClick={e => { e.stopPropagation(); gerarPDF(rel,null,null,'nardini') }}>📄 Nardini</button>}
@@ -9201,6 +9221,13 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
               {/* Linha de exportação */}
               <div style={{ display:'flex', gap:6, padding:'10px 20px 0', flexWrap:'wrap' }}>
                 <div style={{ fontSize:11, color:theme.textMuted, width:'100%', marginBottom:4, fontWeight:600 }}>EXPORTAR:</div>
+                {/* Texto do WhatsApp com o que está na tela, mesmo antes de salvar (Rodolfo,
+                    16/12/2026: mudou o horário e precisava mandar o texto de novo). */}
+                <button style={{ background:'#128C7E', color:'#fff', border:'none', borderRadius:16, padding:'7px 14px', fontSize:12, cursor:'pointer', fontWeight:600, opacity:saving?.6:1 }}
+                  disabled={saving}
+                  onClick={() => enviarWhatsApp({ ...editModal, ...camposDaEdicao(editModal) }, { arquivoMapa: editFotoMapaFile })}>
+                  📲 WhatsApp
+                </button>
                 {[
                   ['🟢 PDF Cliente', '#059669', 'cliente'],
                   ['📝 Word / Docs', '#2f6fed', 'word'],
