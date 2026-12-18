@@ -74,24 +74,11 @@ function produtosVooAVoo(voos, opts) {
   return [...porChave.values()].map(({ g, area }) => linhaProduto(g, g.dose != null ? totalProduto(g.dose, area) : null))
 }
 
-// `talhoesCatalogo`: [{ nome, area_ha }] dos talhões da fazenda. `idFazenda`: o código da fazenda
-// no cadastro (o "Código da fazenda" do formulário).
-//
-// `voos`: vários voos numa folha só (Rodolfo, 18/12/2026 — os 6 voos da Fazenda Estrela de 17/12,
-// cada um num talhão, saíam em 6 formulários). O `rel` já chega juntado (juntarDias, em
-// edicaoRelatorio.js) e `voos` são os relatórios de origem. Com eles:
-//  - voos de dias diferentes: a data vira "16/12 a 17/12/2026";
-//  - a OS junta as dos voos ("19399 / 19400", como já se escreve no cadastro da fazenda);
-//  - as observações vêm de todos os voos (o juntado guarda a 2ª observação só do último);
-//  - os talhões saem em ordem de nome, não na ordem dos voos;
-//  - misturas diferentes: os produtos saem voo a voo (produtosVooAVoo). O juntado carrega só os
-//    produtos do último voo, e dose × área total daria a conta errada.
-export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = '', osFazenda = '', voos = null } = {}) {
-  const origem = Array.isArray(voos) && voos.length > 1
-    ? [...voos].sort((a, b) => new Date(a.dt_inicio || a.created_at) - new Date(b.dt_inicio || b.created_at))
-    : null
-  const cadastro = {}
-  talhoesCatalogo.forEach(t => { cadastro[t.nome] = parseFloat(t.area_ha) || 0 })
+// As linhas de talhão de UM voo, do jeito que o voo foi lançado: com detalhe por talhão, o que o
+// piloto pôs em cada um; sem detalhe, o voo rateado pelos tamanhos do cadastro (rateioPorTalhao).
+// Cada linha leva a área aplicada, a percorrida, os motivos da área não aplicada (com a área de
+// cada um) e se o voo deixou o talhão aberto — é o que a junção de voos soma (juntarLinhas).
+function linhasDoVoo(rel, cadastro) {
   const nomes = (rel.localizacao || '').split(',').map(s => s.trim()).filter(Boolean)
   const rateio = rateioPorTalhao(rel, cadastro)
   const obs = motivosDaObservacao(rel.obs1)
@@ -103,7 +90,7 @@ export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = 
   const fechados = {}
   ;(rel.area_feita_detalhe || []).forEach(d => { if (typeof d?.fechado === 'boolean') fechados[d.talhao] = d.fechado })
 
-  const talhoes = nomes.map(nome => {
+  return nomes.map(nome => {
     const parte = rateio[nome] || { area: 0, bordadura: 0 }
     const bord = +(parte.bordadura || 0).toFixed(2)
     // "Outro" (pedido do Pastor, 19/10/2026): a área sai do aplicado e entra na diferença,
@@ -119,20 +106,83 @@ export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = 
     // a "Diferença" que a Nardini quer ver explicada, como o piloto fazia no papel.
     const qtdOutros = outros.reduce((a, m) => a + m.qtd, 0)
     const aplicada = Math.max(0, +(parte.area - qtdOutros).toFixed(2))
-    // "Área do talhão" é o tamanho cadastrado. Sem cadastro, o que este voo percorreu.
-    const areaTalhao = cadastro[nome] > 0 ? cadastro[nome] : +(parte.area + bord).toFixed(2)
-    const diferenca = Math.max(0, +(areaTalhao - aplicada).toFixed(2))
     const motivos = []
     if (bord > 0.005) motivos.push({ motivo: 'Bordadura', qtd: bord })
     outros.forEach(m => motivos.push({ motivo: m.motivo, qtd: m.qtd }))
-    const explicado = motivos.reduce((a, m) => a + m.qtd, 0)
-    const sobra = +(diferenca - explicado).toFixed(2)
-    if (sobra > 0.05 && (parcial || fechados[nome] === false)) motivos.push({ motivo: 'Restante fica para outro voo', qtd: sobra })
-    const comTexto = motivos.filter(m => m.motivo)
-    const observacao = comTexto.map(m => comTexto.length > 1 || m.qtd > 0 ? `${m.motivo} (${ha(m.qtd)} ha)` : m.motivo).join(' · ')
-    return { nome, areaTalhao, aplicada, diferenca, observacao, motivos: comTexto.map(m => m.motivo) }
+    return { nome, aplicada, percorrida: +(parte.area + bord).toFixed(2), motivos, aberto: parcial || fechados[nome] === false }
   })
-  if (origem) talhoes.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+}
+
+// A linha que sai no formulário: área do cadastro (sem cadastro, a percorrida), diferença, o
+// "Restante fica para outro voo" quando o talhão ficou aberto, e o texto da observação.
+function linhaTalhao({ nome, aplicada, percorrida, motivos, aberto }, cadastro) {
+  const areaTalhao = cadastro[nome] > 0 ? cadastro[nome] : percorrida
+  const diferenca = Math.max(0, +(areaTalhao - aplicada).toFixed(2))
+  const ms = [...motivos]
+  const explicado = ms.reduce((a, m) => a + m.qtd, 0)
+  const sobra = +(diferenca - explicado).toFixed(2)
+  if (sobra > 0.05 && aberto) ms.push({ motivo: 'Restante fica para outro voo', qtd: sobra })
+  const comTexto = ms.filter(m => m.motivo)
+  const observacao = comTexto.map(m => comTexto.length > 1 || m.qtd > 0 ? `${m.motivo} (${ha(m.qtd)} ha)` : m.motivo).join(' · ')
+  return { nome, areaTalhao, aplicada, diferenca, observacao, motivos: comTexto.map(m => m.motivo) }
+}
+
+// Vários voos: soma as linhas de cada voo talhão a talhão — a folha juntada é a soma dos
+// formulários de cada voo. Na v13.7 ela vinha do juntarDias, que, com UM voo de vários
+// talhões sem detalhe, jogava fora o detalhe de todos e rateava o total pelo cadastro: na
+// Fazenda Estrela (Rodolfo, 18/12/2026) o 014 saiu com 2,94 ha num talhão de 2,37 e as
+// bordaduras viraram fatias iguais em todos os talhões. `aberto`: vale o último voo do talhão.
+function juntarLinhas(listas) {
+  const por = new Map()
+  listas.forEach(lista => lista.forEach(l => {
+    const x = por.get(l.nome) || { nome: l.nome, aplicada: 0, percorrida: 0, motivos: [], aberto: false }
+    x.aplicada += l.aplicada
+    x.percorrida += l.percorrida
+    l.motivos.forEach(m => { const y = x.motivos.find(k => k.motivo === m.motivo); if (y) y.qtd += m.qtd; else x.motivos.push({ ...m }) })
+    x.aberto = l.aberto
+    por.set(l.nome, x)
+  }))
+  return [...por.values()].map(x => ({ ...x, aplicada: +x.aplicada.toFixed(2), percorrida: +x.percorrida.toFixed(2),
+    motivos: x.motivos.map(m => ({ ...m, qtd: +m.qtd.toFixed(2) })) }))
+}
+
+// Talhões que, somando os voos, passam da área do cadastro: sinal de voo repetido. Na Fazenda
+// Estrela (18/12/2026) um voo de 16/12, finalizado dois dias depois, repetia os talhões 004, 008,
+// 009 e 010, que já estavam em outros voos. A janela de juntar voos avisa antes de gerar.
+export function talhoesAcimaDaArea(voos, talhoesCatalogo = []) {
+  const cadastro = {}
+  talhoesCatalogo.forEach(t => { cadastro[t.nome] = parseFloat(t.area_ha) || 0 })
+  const listas = (voos || []).map(v => linhasDoVoo(v, cadastro))
+  const vezes = {}
+  listas.flat().forEach(l => { vezes[l.nome] = (vezes[l.nome] || 0) + 1 })
+  return juntarLinhas(listas)
+    .filter(l => vezes[l.nome] > 1 && cadastro[l.nome] > 0 && l.aplicada > cadastro[l.nome] * 1.02 + 0.1)
+    .map(l => ({ nome: l.nome, aplicada: l.aplicada, area: cadastro[l.nome], voos: vezes[l.nome] }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+}
+
+// `talhoesCatalogo`: [{ nome, area_ha }] dos talhões da fazenda. `idFazenda`: o código da fazenda
+// no cadastro (o "Código da fazenda" do formulário).
+//
+// `voos`: vários voos numa folha só (Rodolfo, 18/12/2026 — os 6 voos da Fazenda Estrela de 17/12,
+// cada um num talhão, saíam em 6 formulários). O `rel` já chega juntado (juntarDias, em
+// edicaoRelatorio.js) e `voos` são os relatórios de origem. Com eles:
+//  - voos de dias diferentes: a data vira "16/12 a 17/12/2026";
+//  - a OS junta as dos voos ("19399 / 19400", como já se escreve no cadastro da fazenda);
+//  - as observações vêm de todos os voos (o juntado guarda a 2ª observação só do último);
+//  - os talhões são a soma, talhão a talhão, das linhas de cada voo (juntarLinhas), em ordem de nome;
+//  - misturas diferentes: os produtos saem voo a voo (produtosVooAVoo). O juntado carrega só os
+//    produtos do último voo, e dose × área total daria a conta errada.
+export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = '', osFazenda = '', voos = null } = {}) {
+  const origem = Array.isArray(voos) && voos.length > 1
+    ? [...voos].sort((a, b) => new Date(a.dt_inicio || a.created_at) - new Date(b.dt_inicio || b.created_at))
+    : null
+  const cadastro = {}
+  talhoesCatalogo.forEach(t => { cadastro[t.nome] = parseFloat(t.area_ha) || 0 })
+  const talhoes = origem
+    ? juntarLinhas(origem.map(v => linhasDoVoo(v, cadastro))).map(l => linhaTalhao(l, cadastro))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
+    : linhasDoVoo(rel, cadastro).map(l => linhaTalhao(l, cadastro))
 
   const soma = k => +talhoes.reduce((a, t) => a + t[k], 0).toFixed(2)
   const areaAplicadaTotal = talhoes.length ? soma('aplicada') : areaLiquida(rel)
@@ -419,7 +469,12 @@ export function gerarFormularioNardini(rel, opts = {}) {
     const largLogo = altLogo * 1.75
     try { doc.addImage(LOGO_B64, 'PNG', xMeio - largLogo / 2, y + 1.5, largLogo, altLogo) } catch (e) { /* sem logo: fica só o nome */ }
   }
-  const obsTalhoes = d.talhoes.length > 12 ? d.talhoes.filter(t => t.observacao).map(t => `Tal. ${t.nome}: ${t.observacao}`).join(' · ') : ''
+  // Na tabela em blocos (mais de 12 talhões) não há coluna de observação: a de cada talhão vai pro
+  // quadro OBSERVAÇÕES ("Tal. 039: …"). Só bordadura não vai — a área já está na coluna Diferença
+  // e o motivo no resumo (Rodolfo, 18/12/2026: "a bordadura saiu lá em observação").
+  const obsTalhoes = d.talhoes.length > 12
+    ? d.talhoes.filter(t => t.observacao && t.motivos.some(m => m !== 'Bordadura')).map(t => `Tal. ${t.nome}: ${t.observacao}`).join(' · ')
+    : ''
   const obsTxt = [d.observacoes, obsTalhoes].filter(Boolean).join('\n')
   if (obsTxt) {
     doc.setTextColor(...TINTA); doc.setFont('helvetica', 'normal'); doc.setFontSize(9)

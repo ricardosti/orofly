@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.8',
+    data: '2026-12-18',
+    itens: [
+      { tipo: 'correcao', titulo: 'Formulário Nardini com vários voos: área e bordadura de cada talhão', ir: 'relatorios',
+        texto: 'Ao juntar voos, se um deles tinha vários talhões sem a área de cada um, a folha repartia o total entre todos os talhões pelo tamanho: talhão com mais área aplicada que o próprio tamanho e bordadura em talhão que não teve. Agora a folha juntada é a soma, talhão a talhão, dos formulários de cada voo. Com mais de 12 talhões, a bordadura fica só na coluna Diferença e não se repete nas observações. E a janela avisa quando um talhão soma mais que a própria área nos voos marcados, sinal de voo repetido. Pedido do Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.7',
     data: '2026-12-18',
     itens: [

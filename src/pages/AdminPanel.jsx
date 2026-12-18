@@ -80,7 +80,7 @@ import { indexarClientes, receitaDoVoo, totalizarReceita, mesDoVoo, mesDaDespesa
 import { calcDeltaT, classificarClimaParam, setLimitesClima } from '../lib/clima'
 import { resolverTemplate, montarTextoWhatsapp, DEFAULT_WHATSAPP_CONFIG, DEFAULT_PDF_CONFIG, MOCK_RELATORIO } from '../lib/reportTemplates'
 import { linhasDaSequencia, totaisDaSequencia, ordenarLinhas, periodoUltimosDias, ROTULO_STATUS } from '../lib/sequencia'
-import { ehClienteNardini, gerarFormularioNardini, nomeArquivoFormularioNardini, misturasDiferentes } from '../lib/formularioNardini'
+import { ehClienteNardini, gerarFormularioNardini, nomeArquivoFormularioNardini, misturasDiferentes, talhoesAcimaDaArea } from '../lib/formularioNardini'
 import { limparParams } from '../lib/paramsPadrao'
 import { TIPOS_PRODUTO_MAPA, CLASSES_AGROTOXICO, CLASSES_BIOINSUMO } from '../lib/mapa'
 import { reverseGeocode } from '../lib/geocode'
@@ -2114,6 +2114,15 @@ export default function AdminPanel({ onSwitchMode }) {
     } catch (e) { showToast('Erro: ' + e.message, 'error') }
   }
 
+  // A fazenda no cadastro e o tamanho de cada talhão, que o Formulário Nardini precisa e não estão
+  // no relatório. Serve também pro aviso de talhão repetido da janela de juntar voos.
+  function cadastroNardini(rel) {
+    const norm = s => (s||'').trim().toLowerCase().replace(/\s+/g,' ')
+    const fz = invFazendas.find(f => norm(f.cliente)===norm(rel.cliente) && norm(f.nome)===norm(rel.fazenda))
+    const talhoesCatalogo = fz ? invTalhoes.filter(t => t.fazenda_id===fz.id).map(t => ({ nome:t.nome, area_ha:t.area_ha })) : []
+    return { fz, talhoesCatalogo }
+  }
+
   // `idsSomar`: os relatórios marcados na janela "Somar dias" (escopo 'talhao'). Sem eles, os
   // dias ligados pelo "Continuar hoje".
   async function gerarPDF(rel, localFotoMapa, localObsFotos, tipo='cliente', escopo=null, idsSomar=null) {
@@ -2157,9 +2166,7 @@ export default function AdminPanel({ onSwitchMode }) {
       if (tipo === 'nardini') {
         // Formulário "Via de Campo" da Nardini: precisa do tamanho cadastrado de cada talhão e
         // do código da fazenda, que estão no cadastro (não no relatório).
-        const norm = s => (s||'').trim().toLowerCase().replace(/\s+/g,' ')
-        const fz = invFazendas.find(f => norm(f.cliente)===norm(relFinal.cliente) && norm(f.nome)===norm(relFinal.fazenda))
-        const talhoesCatalogo = fz ? invTalhoes.filter(t => t.fazenda_id===fz.id).map(t => ({ nome:t.nome, area_ha:t.area_ha })) : []
+        const { fz, talhoesCatalogo } = cadastroNardini(relFinal)
         // `voos`: com vários, o formulário pega a data, a OS, as observações e os produtos de cada um.
         const doc = gerarFormularioNardini(relFinal, { talhoesCatalogo, idFazenda: fz?.id_fazenda || '', osFazenda: fz?.os_cliente || '', voos: voosJuntados })
         await salvarOuCompartilharPdf(doc, nomeArquivoFormularioNardini(relFinal))
@@ -9361,6 +9368,9 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
         // Produtos ou doses diferentes entre os marcados: a folha soma cada produto pela área do
         // voo em que foi usado (formularioNardini.js) — vale avisar, é sinal de aplicação diferente.
         const misturaDiferente = tipo === 'nardini' && sel.length > 1 && misturasDiferentes(sel.map(i => i.rel))
+        // Talhão que, somando os marcados, passa da própria área: sinal de voo repetido (Fazenda
+        // Estrela, 18/12/2026 — um voo de 16/12 finalizado depois repetia 004, 008, 009 e 010).
+        const acima = tipo === 'nardini' && sel.length > 1 ? talhoesAcimaDaArea(sel.map(i => i.rel), cadastroNardini(atual).talhoesCatalogo) : []
         return (
           <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }} onClick={() => setEscolhaDias(null)}>
             <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:480, padding:24, maxHeight: alturaMax(90), overflowY:'auto' }} onClick={e => e.stopPropagation()}>
@@ -9400,6 +9410,14 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
               {misturaDiferente && (
                 <div style={{ fontSize:11.5, color:theme.warningText2, background:theme.warningBg, borderRadius:10, padding:'8px 10px', marginBottom:12, lineHeight:1.45 }}>
                   ⚠️ Os voos marcados usaram produtos ou doses diferentes. Na folha, cada produto sai com a quantidade do voo em que foi usado.
+                </div>
+              )}
+              {acima.length > 0 && (
+                <div style={{ fontSize:11.5, color:theme.warningText2, background:theme.warningBg, borderRadius:10, padding:'8px 10px', marginBottom:12, lineHeight:1.45 }}>
+                  ⚠️ {acima.length === 1
+                    ? `O talhão ${acima[0].nome} está em ${acima[0].voos} dos voos marcados e soma ${fmtHa(acima[0].aplicada)} ha aplicados, mas tem ${fmtHa(acima[0].area)} ha.`
+                    : `Estes talhões estão em mais de um voo marcado e somam mais que a própria área: ${acima.map(t => `${t.nome} (${fmtHa(t.aplicada)} de ${fmtHa(t.area)} ha)`).join(', ')}.`}
+                  {' '}Confira se algum voo não está repetido.
                 </div>
               )}
               <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
