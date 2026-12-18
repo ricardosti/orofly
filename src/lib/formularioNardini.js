@@ -187,7 +187,11 @@ export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = 
   const soma = k => +talhoes.reduce((a, t) => a + t[k], 0).toFixed(2)
   const areaAplicadaTotal = talhoes.length ? soma('aplicada') : areaLiquida(rel)
   const programada = talhoes.length ? soma('areaTalhao') : (parseFloat(rel.area_ha) || 0)
-  const diferenca = Math.max(0, +(programada - areaAplicadaTotal).toFixed(2))
+  // A diferença total é a soma da coluna Diferença (a área não aplicada de cada talhão), e não
+  // programada − aplicada: um talhão com mais aplicado que a própria área entrava negativo e comia
+  // a diferença dos outros. Na Fazenda Estrela (Rodolfo, 18/12/2026) o 008 estava em dois voos
+  // (17,78 ha num talhão de 8,89) e o total saiu 2,81, com a coluna somando 11,70 de bordadura.
+  const diferenca = talhoes.length ? soma('diferenca') : Math.max(0, +(programada - areaAplicadaTotal).toFixed(2))
   const motivoResumo = [...new Set(talhoes.flatMap(t => t.motivos))].join(', ')
 
   const produtos = origem && misturasDiferentes(origem)

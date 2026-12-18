@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.9',
+    data: '2026-12-18',
+    itens: [
+      { tipo: 'correcao', titulo: 'Formulário Nardini: o total da Diferença é a soma da coluna', ir: 'relatorios',
+        texto: 'O total da coluna Diferença, e a Diferença de área do resumo, eram calculados como área menos aplicada. Quando um talhão tinha mais área aplicada que o próprio tamanho, como o mesmo talhão lançado em dois voos, o excesso descontava a diferença dos outros talhões e o total não batia com a coluna. Agora o total é a soma da coluna: a área não aplicada de cada talhão. Avisado pelo Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.8',
     data: '2026-12-18',
     itens: [
