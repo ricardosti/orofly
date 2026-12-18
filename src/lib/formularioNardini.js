@@ -10,7 +10,7 @@
 
 import jsPDF from 'jspdf'
 import { rateioPorTalhao, calcularGastoProdutos, areaLiquida, LOGO_B64, empresaAtual } from './pdf'
-import { formatarDose, formatarTotalProduto } from './calda'
+import { formatarDose, formatarTotalProduto, totalProduto } from './calda'
 
 export function ehClienteNardini(cliente) {
   return /nardini/i.test(cliente || '')
@@ -40,9 +40,56 @@ function dataLocal(iso) {
   return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 }
 
+// "16/12 a 17/12/2026"; com ano diferente, as duas datas inteiras.
+const intervaloDatas = (a, b) => a.slice(6) === b.slice(6) ? `${a.slice(0, 5)} a ${b}` : `${a} a ${b}`
+
+// Mesma mistura = mesmos produtos com as mesmas doses, em qualquer ordem.
+const chaveMistura = r => JSON.stringify((Array.isArray(r?.produtos) ? r.produtos : []).filter(Boolean)
+  .map(p => (typeof p === 'string' ? p : JSON.stringify(p)).trim().toLowerCase()).sort())
+export const misturasDiferentes = voos => new Set((voos || []).map(chaveMistura)).size > 1
+
+// Uma linha de produto do formulário, a partir do calcularGastoProdutos.
+const linhaProduto = (g, total) => ({
+  nome: g.nome,
+  dose: g.dose != null ? formatarDose(g.dose) : '',
+  qtd: total != null ? formatarTotalProduto(total) : '',
+  total,
+  unidade: (g.unidade || 'L').toUpperCase(),
+})
+
+// Voos com misturas diferentes: cada produto sai pela área dos voos em que foi usado. Soma a área
+// aplicada desses voos por produto e dose, e faz dose × área uma vez só no fim (somar os totais já
+// arredondados de cada voo desviava a 3ª casa). A mesma dose em voos diferentes vira uma linha só.
+function produtosVooAVoo(voos, opts) {
+  const porChave = new Map()
+  voos.forEach(v => {
+    const area = dadosFormularioNardini(v, opts).resumo.aplicada
+    calcularGastoProdutos(v.produtos || [], area).filter(g => g.nome).forEach(g => {
+      const k = [g.nome.trim().toLowerCase(), g.dose, (g.unidade || 'L').toUpperCase()].join('|')
+      const x = porChave.get(k) || { g, area: 0 }
+      x.area += area
+      porChave.set(k, x)
+    })
+  })
+  return [...porChave.values()].map(({ g, area }) => linhaProduto(g, g.dose != null ? totalProduto(g.dose, area) : null))
+}
+
 // `talhoesCatalogo`: [{ nome, area_ha }] dos talhões da fazenda. `idFazenda`: o código da fazenda
 // no cadastro (o "Código da fazenda" do formulário).
-export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = '', osFazenda = '' } = {}) {
+//
+// `voos`: vários voos numa folha só (Rodolfo, 18/12/2026 — os 6 voos da Fazenda Estrela de 17/12,
+// cada um num talhão, saíam em 6 formulários). O `rel` já chega juntado (juntarDias, em
+// edicaoRelatorio.js) e `voos` são os relatórios de origem. Com eles:
+//  - voos de dias diferentes: a data vira "16/12 a 17/12/2026";
+//  - a OS junta as dos voos ("19399 / 19400", como já se escreve no cadastro da fazenda);
+//  - as observações vêm de todos os voos (o juntado guarda a 2ª observação só do último);
+//  - os talhões saem em ordem de nome, não na ordem dos voos;
+//  - misturas diferentes: os produtos saem voo a voo (produtosVooAVoo). O juntado carrega só os
+//    produtos do último voo, e dose × área total daria a conta errada.
+export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = '', osFazenda = '', voos = null } = {}) {
+  const origem = Array.isArray(voos) && voos.length > 1
+    ? [...voos].sort((a, b) => new Date(a.dt_inicio || a.created_at) - new Date(b.dt_inicio || b.created_at))
+    : null
   const cadastro = {}
   talhoesCatalogo.forEach(t => { cadastro[t.nome] = parseFloat(t.area_ha) || 0 })
   const nomes = (rel.localizacao || '').split(',').map(s => s.trim()).filter(Boolean)
@@ -85,6 +132,7 @@ export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = 
     const observacao = comTexto.map(m => comTexto.length > 1 || m.qtd > 0 ? `${m.motivo} (${ha(m.qtd)} ha)` : m.motivo).join(' · ')
     return { nome, areaTalhao, aplicada, diferenca, observacao, motivos: comTexto.map(m => m.motivo) }
   })
+  if (origem) talhoes.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
 
   const soma = k => +talhoes.reduce((a, t) => a + t[k], 0).toFixed(2)
   const areaAplicadaTotal = talhoes.length ? soma('aplicada') : areaLiquida(rel)
@@ -92,32 +140,29 @@ export function dadosFormularioNardini(rel, { talhoesCatalogo = [], idFazenda = 
   const diferenca = Math.max(0, +(programada - areaAplicadaTotal).toFixed(2))
   const motivoResumo = [...new Set(talhoes.flatMap(t => t.motivos))].join(', ')
 
-  const produtos = calcularGastoProdutos(rel.produtos || [], areaAplicadaTotal)
-    .filter(g => g.nome)
-    .map(g => ({
-      nome: g.nome,
-      dose: g.dose != null ? formatarDose(g.dose) : '',
-      qtd: g.total != null ? formatarTotalProduto(g.total) : '',
-      total: g.total,
-      unidade: (g.unidade || 'L').toUpperCase(),
-    }))
+  const produtos = origem && misturasDiferentes(origem)
+    ? produtosVooAVoo(origem, { talhoesCatalogo, idFazenda, osFazenda })
+    : calcularGastoProdutos(rel.produtos || [], areaAplicadaTotal).filter(g => g.nome).map(g => linhaProduto(g, g.total))
   const totaisPorUnidade = {}
   produtos.forEach(p => { if (p.total != null) totaisPorUnidade[p.unidade] = (totaisPorUnidade[p.unidade] || 0) + p.total })
 
   const temp = rel.temperatura_i || rel.temperatura_f
   const vento = rel.vento_i || rel.vento_f
   // Código de prestador da Orofly na Usina, sempre na primeira linha (Rodolfo, 14/11/2026).
-  const observacoes = [CODIGO_PRESTADOR_NARDINI, ...obs.resto, ...String(rel.obs2 || '').split('\n').map(s => s.trim()).filter(Boolean)].join('\n')
+  const linhasObs = r => [...motivosDaObservacao(r.obs1).resto, ...String(r.obs2 || '').split('\n').map(s => s.trim()).filter(Boolean)]
+  const observacoes = [CODIGO_PRESTADOR_NARDINI, ...(origem ? [...new Set(origem.flatMap(linhasObs))] : linhasObs(rel))].join('\n')
+  const datas = origem ? [...new Set(origem.map(v => dataLocal(v.dt_inicio || v.created_at)).filter(Boolean))] : []
+  const osDosVoos = origem ? [...new Set(origem.map(v => String(v.os_cliente || '').trim()).filter(Boolean))].join(' / ') : ''
 
   return {
-    data: dataLocal(rel.dt_inicio || rel.created_at),
+    data: datas.length > 1 ? intervaloDatas(datas[0], datas[datas.length - 1]) : dataLocal(rel.dt_inicio || rel.created_at),
     codigoFazenda: idFazenda || '',
     fazenda: rel.fazenda || '',
     // "Nº da O.S. e Operação" é a OS da usina (ex.: 19399): a que veio da fazenda pro voo
     // (relatorios.os_cliente) ou, em voo antigo, a que a fazenda tem hoje (16/11/2026). Sem OS
     // cadastrada sai em branco, pra eles preencherem (como era desde 20/10/2026). A OS do
     // Orofly continua no rodapé ("Preenchido pelo Orofly… (OS …)").
-    os: String(rel.os_cliente || osFazenda || '').trim(),
+    os: osDosVoos || String(rel.os_cliente || osFazenda || '').trim(),
     piloto: rel.piloto_nome || '',
     talhoes,
     totalTalhoes: { areaTalhao: programada, aplicada: areaAplicadaTotal, diferenca },
@@ -391,9 +436,17 @@ export function gerarFormularioNardini(rel, opts = {}) {
   linhaBase(M + 30, M + 120, y + 12.5)
   y += altAss
 
-  // Rodapé discreto — de onde saiu o formulário
+  // Rodapé discreto — de onde saiu o formulário. Vários voos: as OS de todos, na ordem dos voos (o
+  // juntado só tem a do último), cortadas com "…" se não couberem na linha.
   doc.setTextColor(140, 140, 140); doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5)
-  doc.text(`Preenchido pelo Orofly a partir do relatório do voo${rel.ordem_servico ? ` (OS ${String(rel.ordem_servico).toUpperCase()})` : ''}.`, M, 290)
+  const voosRodape = Array.isArray(opts.voos) && opts.voos.length > 1
+    ? [...opts.voos].sort((a, b) => new Date(a.dt_inicio || a.created_at) - new Date(b.dt_inicio || b.created_at)) : null
+  const osOrofly = [...new Set((voosRodape || [rel]).map(v => String(v.ordem_servico || '').trim().toUpperCase()).filter(Boolean))]
+  let rodape = voosRodape
+    ? `Preenchido pelo Orofly a partir de ${voosRodape.length} relatórios de voo${osOrofly.length ? ` (OS ${osOrofly.join(', ')})` : ''}.`
+    : `Preenchido pelo Orofly a partir do relatório do voo${osOrofly.length ? ` (OS ${osOrofly[0]})` : ''}.`
+  while (doc.getTextWidth(rodape) > W && rodape.length > 20) rodape = rodape.slice(0, -3) + '…'
+  doc.text(rodape, M, 290)
 
   if (talhoesNaPagina2) {
     doc.addPage()

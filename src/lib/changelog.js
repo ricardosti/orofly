@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.7',
+    data: '2026-12-18',
+    itens: [
+      { tipo: 'novo', titulo: 'Vários voos num Formulário Nardini só', ir: 'relatorios',
+        texto: 'O Formulário Nardini agora junta voos de talhões diferentes da mesma fazenda numa folha só. Ao gerar, aparecem os outros voos da fazenda até 7 dias antes ou depois: você marca os que entram (há atalho para todos do dia e para os do mesmo piloto) e sai um formulário com os talhões de todos, em ordem. Voos de dias diferentes saem com a data "16/12 a 17/12/2026", e a OS e as observações vêm de todos os voos. Se os voos marcados usaram produtos diferentes, cada produto sai com a quantidade do voo em que foi usado. Pedido do Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.6',
     data: '2026-12-18',
     itens: [

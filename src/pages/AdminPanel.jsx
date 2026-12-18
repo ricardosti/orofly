@@ -80,7 +80,7 @@ import { indexarClientes, receitaDoVoo, totalizarReceita, mesDoVoo, mesDaDespesa
 import { calcDeltaT, classificarClimaParam, setLimitesClima } from '../lib/clima'
 import { resolverTemplate, montarTextoWhatsapp, DEFAULT_WHATSAPP_CONFIG, DEFAULT_PDF_CONFIG, MOCK_RELATORIO } from '../lib/reportTemplates'
 import { linhasDaSequencia, totaisDaSequencia, ordenarLinhas, periodoUltimosDias, ROTULO_STATUS } from '../lib/sequencia'
-import { ehClienteNardini, gerarFormularioNardini, nomeArquivoFormularioNardini } from '../lib/formularioNardini'
+import { ehClienteNardini, gerarFormularioNardini, nomeArquivoFormularioNardini, misturasDiferentes } from '../lib/formularioNardini'
 import { limparParams } from '../lib/paramsPadrao'
 import { TIPOS_PRODUTO_MAPA, CLASSES_AGROTOXICO, CLASSES_BIOINSUMO } from '../lib/mapa'
 import { reverseGeocode } from '../lib/geocode'
@@ -2125,7 +2125,11 @@ export default function AdminPanel({ onSwitchMode }) {
     if (podeSomar && !escopo) {
       const naCadeia = new Set(dias.map(d => d.id))
       const outros = candidatosParaSomar(rel, relatorios).filter(c => !naCadeia.has(c.rel.id))
-      if (dias.length > 1 || outros.some(c => c.comum)) {
+      // Formulário Nardini (Rodolfo, 18/12/2026): abre também com voos de OUTROS talhões da mesma
+      // fazenda, pra sair uma folha só por dia — a Fazenda Estrela teve 6 voos em 17/12, cada um
+      // num talhão, e ele ia imprimir 6 formulários. Os outros voos vêm desmarcados.
+      const outrosTalhoes = tipo === 'nardini' && outros.length > 0
+      if (dias.length > 1 || outros.some(c => c.comum) || outrosTalhoes) {
         const itens = [...dias.map(d => ({ rel: d, ligado: true })), ...outros.map(c => ({ rel: c.rel, ligado: false, comum: c.comum }))]
           .sort((a, b) => new Date(a.rel.dt_inicio || a.rel.created_at) - new Date(b.rel.dt_inicio || b.rel.created_at))
         const marcados = new Set([...naCadeia, ...outros.filter(c => c.comum).map(c => c.rel.id)])
@@ -2136,12 +2140,13 @@ export default function AdminPanel({ onSwitchMode }) {
     const rotuloTipo = tipo==='word' ? 'Word' : tipo==='nardini' ? 'Formulário Nardini' : 'PDF Cliente'
     showToast('⏳ Gerando ' + rotuloTipo + '...')
     try {
-      let relFinal
+      let relFinal, voosJuntados = null
       const idsJuntar = escopo === 'talhao' ? (idsSomar || dias.map(d => d.id)) : []
       if (idsJuntar.length > 1) {
         const { data: todos, error } = await supabase.from('relatorios').select('*').in('id', idsJuntar)
         if (error) throw error
-        relFinal = juntarDias(todos?.length ? todos : dias)
+        voosJuntados = todos?.length ? todos : dias
+        relFinal = juntarDias(voosJuntados)
       } else {
         const { data: relAtual } = await supabase.from('relatorios').select('*').eq('id', rel.id).single()
         relFinal = relAtual || rel
@@ -2155,7 +2160,8 @@ export default function AdminPanel({ onSwitchMode }) {
         const norm = s => (s||'').trim().toLowerCase().replace(/\s+/g,' ')
         const fz = invFazendas.find(f => norm(f.cliente)===norm(relFinal.cliente) && norm(f.nome)===norm(relFinal.fazenda))
         const talhoesCatalogo = fz ? invTalhoes.filter(t => t.fazenda_id===fz.id).map(t => ({ nome:t.nome, area_ha:t.area_ha })) : []
-        const doc = gerarFormularioNardini(relFinal, { talhoesCatalogo, idFazenda: fz?.id_fazenda || '', osFazenda: fz?.os_cliente || '' })
+        // `voos`: com vários, o formulário pega a data, a OS, as observações e os produtos de cada um.
+        const doc = gerarFormularioNardini(relFinal, { talhoesCatalogo, idFazenda: fz?.id_fazenda || '', osFazenda: fz?.os_cliente || '', voos: voosJuntados })
         await salvarOuCompartilharPdf(doc, nomeArquivoFormularioNardini(relFinal))
       } else if (tipo === 'word') {
         const blob = await gerarWordCliente(relFinal, opts)
@@ -9336,19 +9342,43 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
       {escolhaDias && (() => {
         // Janela "Somar dias": os voos do mesmo talhão (ligados pelo "Continuar hoje" ou da mesma
         // fazenda com talhão em comum, até 7 dias). O atual sempre entra; os outros, marcando.
+        // No Formulário Nardini entram também os voos de OUTROS talhões da mesma fazenda (Rodolfo,
+        // 18/12/2026): aí ela fala em juntar voos numa folha e tem atalho pro dia e pro piloto.
         const { rel: atual, tipo, itens, marcados } = escolhaDias
         const dataBr = r => new Date(r.dt_inicio || r.created_at).toLocaleDateString('pt-BR')
+        const horaBr = r => new Date(r.dt_inicio || r.created_at).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })
         const sel = itens.filter(i => i.rel.id === atual.id || marcados.has(i.rel.id))
         const totalSel = sel.reduce((a, i) => a + areaAplicadaDoRel(i.rel), 0)
         const alternar = id => setEscolhaDias(e => { const m = new Set(e.marcados); if (m.has(id)) m.delete(id); else m.add(id); return { ...e, marcados: m } })
         const nomeTipo = tipo === 'nardini' ? 'Formulário Nardini' : tipo === 'word' ? 'Word' : 'PDF Cliente'
+        const deVoos = tipo === 'nardini' && itens.some(i => i.rel.id !== atual.id && !i.ligado && !i.comum)
+        const nomeP = s => (s || '').trim().toLowerCase()
+        const doDia = itens.filter(i => dataBr(i.rel) === dataBr(atual))
+        const doDiaEPiloto = doDia.filter(i => nomeP(i.rel.piloto_nome) === nomeP(atual.piloto_nome))
+        const primeiroNome = (atual.piloto_nome || '').trim().split(/\s+/)[0]
+        const marcarSo = lista => setEscolhaDias(e => ({ ...e, marcados: new Set(lista.map(i => i.rel.id)) }))
+        const atalho = { background:theme.bg, color:theme.textMuted, border:'none', borderRadius:14, padding:'5px 12px', fontSize:11, fontWeight:600, cursor:'pointer' }
+        // Produtos ou doses diferentes entre os marcados: a folha soma cada produto pela área do
+        // voo em que foi usado (formularioNardini.js) — vale avisar, é sinal de aplicação diferente.
+        const misturaDiferente = tipo === 'nardini' && sel.length > 1 && misturasDiferentes(sel.map(i => i.rel))
         return (
           <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:300, display:'flex', alignItems:'center', justifyContent:'center', padding:bordas(20) }} onClick={() => setEscolhaDias(null)}>
             <div style={{ background:theme.card, borderRadius:16, width:'100%', maxWidth:480, padding:24, maxHeight: alturaMax(90), overflowY:'auto' }} onClick={e => e.stopPropagation()}>
-              <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:6 }}>📅 Somar dias no mesmo {nomeTipo}?</div>
+              <div style={{ fontFamily:"'Syne',sans-serif", fontSize:17, fontWeight:700, marginBottom:6 }}>{deVoos ? `📄 Juntar voos no mesmo ${nomeTipo}?` : `📅 Somar dias no mesmo ${nomeTipo}?`}</div>
               <div style={{ fontSize:12.5, color:theme.textMuted, marginBottom:12, lineHeight:1.5 }}>
-                Este talhão tem outros voos. Marque os que entram: as áreas somam talhão a talhão, do início do primeiro ao fim do último.
+                {deVoos
+                  ? 'A fazenda tem outros voos perto desta data. Marque os que entram: sai uma folha só, com os talhões de todos. Se um talhão aparece em mais de um voo, as áreas somam.'
+                  : 'Este talhão tem outros voos. Marque os que entram: as áreas somam talhão a talhão, do início do primeiro ao fim do último.'}
               </div>
+              {deVoos && doDia.length > 1 && (
+                <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:12 }}>
+                  <button style={atalho} onClick={() => marcarSo(doDia)}>Todos de {dataBr(atual).slice(0, 5)} ({doDia.length})</button>
+                  {primeiroNome && doDiaEPiloto.length > 1 && doDiaEPiloto.length < doDia.length && (
+                    <button style={atalho} onClick={() => marcarSo(doDiaEPiloto)}>Só {primeiroNome} em {dataBr(atual).slice(0, 5)} ({doDiaEPiloto.length})</button>
+                  )}
+                  <button style={atalho} onClick={() => marcarSo([])}>Desmarcar</button>
+                </div>
+              )}
               <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:14 }}>
                 {itens.map(i => {
                   const ehAtual = i.rel.id === atual.id
@@ -9357,7 +9387,7 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
                     <label key={i.rel.id} style={{ display:'flex', gap:10, alignItems:'flex-start', padding:'9px 10px', borderRadius:10, border:`1px solid ${marcado ? '#059669' : theme.cardBorder2}`, background: marcado ? 'rgba(5,150,105,0.06)' : theme.card, cursor: ehAtual ? 'default' : 'pointer' }}>
                       <input type="checkbox" checked={marcado} disabled={ehAtual} onChange={() => alternar(i.rel.id)} style={{ marginTop:3, accentColor:'#059669' }} />
                       <div style={{ flex:1, minWidth:0, fontSize:12.5, color:theme.text, lineHeight:1.45 }}>
-                        <div style={{ fontWeight:700 }}>{dataBr(i.rel)} · {fmtHa(areaAplicadaDoRel(i.rel))} ha{ehAtual ? ' · este relatório' : ''}</div>
+                        <div style={{ fontWeight:700 }}>{dataBr(i.rel)} {horaBr(i.rel)} · {fmtHa(areaAplicadaDoRel(i.rel))} ha{ehAtual ? ' · este relatório' : ''}</div>
                         <div style={{ color:theme.textMuted, fontSize:11.5 }}>
                           {i.rel.piloto_nome || '—'} · talhões {i.rel.localizacao || '—'} · {STATUS_LABEL[i.rel.status] || i.rel.status}
                           {!ehAtual && (i.ligado ? ' · ligado pelo "Continuar hoje"' : i.comum ? ' · talhão em comum' : '')}
@@ -9367,13 +9397,18 @@ Isso não apaga voo nem relatório — só tira ele da lista. Dá pra atribuir d
                   )
                 })}
               </div>
+              {misturaDiferente && (
+                <div style={{ fontSize:11.5, color:theme.warningText2, background:theme.warningBg, borderRadius:10, padding:'8px 10px', marginBottom:12, lineHeight:1.45 }}>
+                  ⚠️ Os voos marcados usaram produtos ou doses diferentes. Na folha, cada produto sai com a quantidade do voo em que foi usado.
+                </div>
+              )}
               <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
                 <button style={{ ...sG.btn, background:'#1E293B', opacity: sel.length > 1 ? 1 : .5 }} disabled={sel.length < 2}
                   onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'talhao', sel.map(i => i.rel.id)) }}>
-                  Somar os {sel.length} marcados ({fmtHa(totalSel)} ha)
+                  {deVoos ? `Juntar os ${sel.length} marcados numa folha (${fmtHa(totalSel)} ha)` : `Somar os ${sel.length} marcados (${fmtHa(totalSel)} ha)`}
                 </button>
                 <button style={{ ...sG.btn, background:'#059669' }} onClick={() => { const e = escolhaDias; setEscolhaDias(null); gerarPDF(e.rel, null, null, e.tipo, 'dia') }}>
-                  Só este dia ({dataBr(atual)}, {fmtHa(areaAplicadaDoRel(atual))} ha)
+                  {deVoos ? 'Só este voo' : 'Só este dia'} ({dataBr(atual)}, {fmtHa(areaAplicadaDoRel(atual))} ha)
                 </button>
                 <button style={{ ...sG.btn, background:theme.bg, color:theme.textMuted }} onClick={() => setEscolhaDias(null)}>Cancelar</button>
               </div>
