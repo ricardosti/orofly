@@ -12,6 +12,14 @@
 
 export const NOVIDADES = [
   {
+    versao: '13.6',
+    data: '2026-12-18',
+    itens: [
+      { tipo: 'correcao', titulo: 'Talhão novo sumia depois do + Add', ir: 'fazendas', subaba: 'fazendas',
+        texto: 'Desde a tarde de 17/12 o cadastro passou de 1000 talhões, e o banco entrega no máximo 1000 por vez: os últimos da ordem alfabética não chegavam a nenhuma tela. O + Add gravava o talhão, mas ele não aparecia na fazenda nem na lista do piloto, e as contagens e áreas das fazendas ficavam menores. Agora as listas vêm em partes, até o fim. O mesmo limite cortava o Log de Atividades (parava em 1000 ações) e o resumo de uso do Início em trimestre e ano; e os relatórios de voo, que bateriam nele em alguns meses, já ficam livres. No app do piloto, a partir da atualização 13.6 na loja. Avisado pelo Rodolfo.' },
+    ],
+  },
+  {
     versao: '13.5',
     data: '2026-12-16',
     itens: [

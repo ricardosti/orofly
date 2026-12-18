@@ -14,6 +14,7 @@ import RegionTreeSelect from '../components/RegionTreeSelect'
 import { APP_VERSION } from '../lib/version'
 import { descreverAcao, registrar } from '../lib/atividade'
 import { ordenarPorNome, compararNomes } from '../lib/ordenar'
+import { buscarTodas } from '../lib/buscarTodas'
 import { comprimirImagem, urlParaDataUrl } from '../lib/imagem'
 import { NOVIDADES } from '../lib/changelog'
 import ImageAnnotator from '../components/ImageAnnotator'
@@ -512,13 +513,14 @@ export default function AdminPanel({ onSwitchMode }) {
     ini.setDate(1); ini.setHours(0,0,0,0); return {ini, fim:new Date()}
   }
   // Uso do app no dashboard: ações do Log de Atividades no período (só o admin lê a tabela).
-  // Só as colunas que a conta precisa — o log cresce ~1000 linhas por mês.
+  // Só as colunas que a conta precisa — o log cresce ~1000 linhas por mês, e o Supabase
+  // para em 1000 por consulta: sem as páginas, trimestre e ano contavam só uma parte.
   const [dashAtiv, setDashAtiv] = useState(null)
   useEffect(() => {
     if (tab !== 'dashboard' || profile?.role !== 'admin') return
     const { ini, fim } = dashRange()
     let vivo = true
-    supabase.from('atividades').select('user_id,acao').gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()).limit(20000)
+    buscarTodas(() => supabase.from('atividades').select('user_id,acao').gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()).order('created_at').order('id'), { limite: 20000 })
       .then(({ data, error }) => { if (!vivo) return; if (error) { console.warn('Uso do app:', error.message); setDashAtiv(null) } else setDashAtiv(data || []) })
     return () => { vivo = false }
   }, [tab, dashPeriodo, dashDataIni, dashDataFim]) // eslint-disable-line
@@ -766,7 +768,8 @@ export default function AdminPanel({ onSwitchMode }) {
       // Todas as telas filtram deste array, entao ordenar na origem arruma todas.
       const { data: cult } = await supabase.from('culturas').select('*').order('ordem').order('nome')
       if (cult) setInvCulturas(cult)
-      const { data: tl } = await supabase.from('talhoes').select('*').order('nome')
+      // Em páginas: são mais de 1000 talhões e o Supabase para em 1000 (ver buscarTodas).
+      const { data: tl } = await buscarTodas(() => supabase.from('talhoes').select('*').order('nome').order('id'))
       if (tl) setInvTalhoes(ordenarPorNome(tl))
       // Movimentos de estoque (pode não existir ainda — ver SQL de setup)
       const { data: mov } = await supabase.from('movimentos_estoque').select('*').order('created_at',{ascending:false}).limit(500)
@@ -918,12 +921,13 @@ export default function AdminPanel({ onSwitchMode }) {
   async function carregarAtividades() {
     setAtivLoading(true)
     try {
-      const { data, error } = await supabase.from('atividades')
+      // Em páginas: o Supabase para em 1000, e o aviso das 2.000 nunca aparecia.
+      const { data, error } = await buscarTodas(() => supabase.from('atividades')
         .select('*')
         .gte('created_at', `${ativDe}T00:00:00`)
         .lte('created_at', `${ativAte}T23:59:59`)
         .order('created_at', { ascending: false })
-        .limit(2000)
+        .order('id', { ascending: false }), { limite: 2000 })
       if (error) throw error
       setAtivLista(data || [])
     } catch (e) {
@@ -1071,8 +1075,10 @@ export default function AdminPanel({ onSwitchMode }) {
     return () => clearInterval(id)
   }, [tab])
 
+  // Relatórios também em páginas: são ~560 hoje e crescem ~120 por mês — em 1000 o
+  // Supabase cortaria os mais antigos sem avisar (ver buscarTodas).
   async function refetchRelatorios() {
-    const { data } = await supabase.from('relatorios').select('*').order('created_at', { ascending: false })
+    const { data } = await buscarTodas(() => supabase.from('relatorios').select('*').order('created_at', { ascending: false }).order('id'))
     if (data) setRelatorios(data)
   }
 
@@ -1090,7 +1096,7 @@ export default function AdminPanel({ onSwitchMode }) {
   async function fetchAll() {
     setLoading(true)
     const [{ data: rels }, usersRes, { data: desp }, { data: agend }, { data: logins }, { data: tms }, { data: fzTimes }, { data: pilFz }, { data: pilTl }, { data: incs }] = await Promise.all([
-      supabase.from('relatorios').select('*').order('created_at', { ascending: false }),
+      buscarTodas(() => supabase.from('relatorios').select('*').order('created_at', { ascending: false }).order('id')),
       apiAdmin('list-users'),
       supabase.from('despesas').select('*').order('created_at', { ascending: false }),
       supabase.from('agendamentos').select('*').order('data_prevista', { ascending: true }),

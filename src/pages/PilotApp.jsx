@@ -15,6 +15,7 @@ import ImageAnnotator from '../components/ImageAnnotator'
 import { urlAssinada, esquecerUrl } from '../lib/storageUrl'
 import { registrar, enviarAtividadesGuardadas } from '../lib/atividade'
 import { ordenarPorNome, ordenarNomes } from '../lib/ordenar'
+import { buscarTodas } from '../lib/buscarTodas'
 import { listarMapasAvulsos, excluirMapaAvulso } from '../lib/mapasAvulsos'
 import { reverseGeocode } from '../lib/geocode'
 import { lerNotaFiscal, lerNotaPorOcr, consultarSefaz } from '../lib/notaFiscal'
@@ -715,7 +716,6 @@ export default function PilotApp({onSwitchMode}) {
   const [relatoriosFinalizadosOrg, setRelatoriosFinalizadosOrg] = useState(()=>loadCache('orofly_cache_relorg'))
   const [talhoesDB, setTalhoesDB] = useState([])
   const [veiculosDB, setVeiculosDB] = useState([])
-  const [voosFrotaDrone, setVoosFrotaDrone] = useState([])
 
   // Listas dinâmicas: banco + "Outros" no final
   const DRONES = dronesDB.length > 0
@@ -1108,8 +1108,6 @@ export default function PilotApp({onSwitchMode}) {
     // que dois pilotos peguem o mesmo drone sem saber.
     supabase.from('relatorios').select('drone').in('status',['em_operacao','pausado'])
       .then(({data}) => { if(data) setDronesEmUsoAgora([...new Set(data.map(r=>r.drone).filter(Boolean))]) })
-    supabase.from('relatorios').select('drone,dt_inicio,dt_fim').eq('status','finalizado')
-      .then(({data}) => { if(data) setVoosFrotaDrone(data) })
     supabase.from('produtos').select('nome,unidade,dose_padrao,dose_auto,ativo').eq('ativo',true).order('nome')
       .then(({data}) => { if(data?.length){ setProdutosDB(data); saveCache('orofly_cache_produtos',data) } })
     supabase.from('culturas').select('nome,ordem,ativo').eq('ativo',true).order('ordem').order('nome')
@@ -1144,14 +1142,16 @@ export default function PilotApp({onSwitchMode}) {
     }
     // Reordena no cliente: o .order('nome') do Postgres e ordem de texto, entao TALHAO 10
     // vinha antes de TALHAO 2 e " 017-01" (com espaco na frente) pulava pro topo da lista.
-    supabase.from('talhoes').select('id,fazenda_id,nome,area_ha,ativo').eq('ativo',true).order('nome')
+    // Em páginas: desde 17/12/2026 são mais de 1000 talhões, e o Supabase para em 1000 —
+    // os últimos da ordem alfabética sumiam da lista do piloto (ver buscarTodas).
+    buscarTodas(() => supabase.from('talhoes').select('id,fazenda_id,nome,area_ha,ativo').eq('ativo',true).order('nome').order('id'))
       .then(({data}) => { if(data){ const ord=ordenarPorNome(data); setTalhoesDB(ord); saveCache('orofly_cache_talhoes',ord) } })
     // Leve, só o necessário pra calcular quanto já foi feito em cada fazenda (de todos os pilotos,
     // não só o logado) — usado pra tirar fazenda 100% concluída da lista e mostrar o que falta.
     // Inclui 'pausado_dia' (Finalizado Parcial) também — senão um voo parcial de outro piloto
     // fica invisível no progresso do talhão até alguém finalizar 100% (status/area_feita são
     // usados por areaLiquida() pra saber quanto desse voo parcial já foi líquido aplicado).
-    supabase.from('relatorios').select('id,cliente,fazenda,area_ha,bordadura,created_at,localizacao,status,area_feita,piloto_nome,area_feita_detalhe,bordadura_detalhe').in('status',['finalizado','pausado_dia'])
+    buscarTodas(() => supabase.from('relatorios').select('id,cliente,fazenda,area_ha,bordadura,created_at,localizacao,status,area_feita,piloto_nome,area_feita_detalhe,bordadura_detalhe').in('status',['finalizado','pausado_dia']).order('id'))
       .then(({data}) => { if(data) setRelatoriosFinalizadosOrg(data) })
     supabase.from('veiculos').select('id,placa,marca,modelo,km_atual,proxima_manutencao_km,proxima_manutencao_data,ativo,tipo,medidor,horimetro,status').eq('ativo',true).order('placa')
       .then(({data}) => { if(data){ setVeiculosDB(data); saveCache('orofly_cache_veiculos',data) } })

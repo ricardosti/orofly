@@ -332,6 +332,18 @@ Duas regras que valem a pena respeitar:
 > só o `data` transforma qualquer falha em tela parada e silenciosa. Sempre leia
 > o `error`.
 
+**Teto de 1000 linhas por consulta.** O Supabase entrega no máximo 1000 linhas
+de cada vez (o "Max rows" da API) e corta o resto **sem erro** — só o cabeçalho
+da resposta avisa (`Content-Range: 0-999/*`). Em **17/12/2026** os talhões
+passaram de 1000 e os últimos da ordem alfabética sumiram de todas as telas,
+inclusive do app do piloto: o "+ Add" gravava, mas o talhão não aparecia, e o
+mesmo talhão acabou cadastrado três vezes.
+
+> **Lista que pode passar de 1000 linhas vem por `buscarTodas`**
+> (`src/lib/buscarTodas.js`): busca em páginas até o fim, com uma ordem que
+> desempata no `id`. Um `.limit(2000)` não resolve — o servidor corta em 1000 do
+> mesmo jeito. Hoje passam por ela talhões, relatórios e o log de atividades.
+
 ---
 
 ## 9. Como o app calcula as áreas
